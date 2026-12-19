@@ -55,16 +55,35 @@
 
         <div id="run" hidden>
           <div class="rtop">
-            <div>
+            <div class="rhead">
               <div class="num" id="rBlock"></div>
               <h2 id="rTitle"></h2>
               <div id="rPhase" class="mute"></div>
             </div>
-            <div class="num" id="rClock">0:00</div>
+            <div class="rright">
+              <div class="num" id="rClock">0:00</div>
+              <div class="rtools">
+                <button id="bOpts" aria-expanded="false" aria-controls="runOpts">Settings</button
+                ><button id="bEnd">End</button>
+              </div>
+            </div>
           </div>
           <div class="bar" title="Whole session"><i id="rBar"></i></div>
-          <div id="rPaused" hidden>Paused. Tap Play when you're ready.</div>
-          <div class="card">
+          <div id="runOpts" class="card opts" hidden>
+            <button id="oMic" class="mic-only" aria-pressed="false">Mic timing: off</button>
+            <label id="oPatLab"
+              ><input type="checkbox" id="oPat" /> Play the pattern with the click</label
+            >
+            <label
+              >Click on
+              <select id="oSub">
+                <option value="1">quarter notes</option>
+                <option value="2">8th notes</option>
+                <option value="4">16th notes</option>
+              </select></label
+            >
+          </div>
+          <div class="card tempo-card">
             <div class="tempo">
               <button id="bm" aria-label="Slower">−</button>
               <div>
@@ -80,30 +99,21 @@
               <div id="cueChips" class="cue-chips" hidden></div>
               <div id="cueNext" aria-live="polite"></div>
             </div>
-            <div id="micLive" hidden>
-              <div class="ml-top"><span id="mlVerdict"></span><span id="mlSpread"></span></div>
-              <svg id="mlStrip" viewBox="0 0 320 44" aria-hidden="true"></svg>
+            <div id="micLive" class="mic-only" hidden>
+              <div class="ml-top">
+                <span id="mlVerdict"></span>
+                <svg id="mlStrip" viewBox="0 0 320 44" aria-hidden="true"></svg>
+                <span id="mlSpread"></span>
+              </div>
               <div id="mlHands" class="small"></div>
             </div>
           </div>
           <div class="notation" id="rNote"></div>
-          <p id="rHow"></p>
-          <div class="opts">
-            <button id="oMic" aria-pressed="false">Mic timing: off</button>
-            <label id="oPatLab"
-              ><input type="checkbox" id="oPat" /> Play the pattern with the click</label
-            >
-            <label
-              >Click on
-              <select id="oSub">
-                <option value="1">quarter notes</option>
-                <option value="2">8th notes</option>
-                <option value="4">16th notes</option>
-              </select></label
-            >
-            <button id="bEnd">End session</button>
+          <div id="rInfo">
+            <div id="rPaused" hidden>Paused. Tap Play when you're ready.</div>
+            <p id="rHow"></p>
+            <div id="rNext" class="mute"></div>
           </div>
-          <div id="rNext" class="mute"></div>
           <div class="ctrls">
             <button id="bBack">Restart</button><button class="primary" id="bPause">Play</button
             ><button id="bSkip">Skip step</button>
@@ -113,11 +123,11 @@
         <div id="rate" class="card" hidden>
           <div class="num mute" id="rateBlk"></div>
           <h2 id="rateTitle">How did it go?</h2>
-          <p class="mute">
+          <p class="mute rate-rules">
             Rate the whole block as strictly as you like. Clean raises the tempo 4 BPM next time.
             Okay keeps it, and two okays in a row nudge it up 2. Sloppy drops it 4.
           </p>
-          <div id="rateMicBox" class="micsum" hidden>
+          <div id="rateMicBox" class="micsum mic-only" hidden>
             <p id="rateMic" style="margin: 0"></p>
             <label class="small slider" style="margin-top: 8px"
               ><input type="checkbox" id="rateMicSkip" /> The mic got it wrong: don't save these
@@ -256,64 +266,72 @@
         </div>
         <div class="card chartbox" id="micCard">
           <h3>Mic timing setup <span class="chip a" style="vertical-align: middle">beta</span></h3>
-          <p class="mute small" style="margin: 6px 0 10px">
-            With <b>Mic timing</b> switched on during a session, the app listens to your pad and
-            shows roughly how early or late your hits are against the click, for each hand. Nothing
-            is recorded or stored except the timing numbers.
-          </p>
-          <p class="small micsum" style="margin: 0 0 12px">
-            <b>Treat it as a rough guide, not a judge.</b> A phone mic hears room noise, stick
-            clicks and rebounds too, so some hits get miscounted. Flams, drags, buzz rolls, fast
-            notes and soft ghost notes are the hardest: they're still timed, but marked as rough. If
-            you rate a block Clean and the mic heard it very differently, its numbers aren't saved
-            (you can change that on the rating screen). The numbers never change your tempo; only
-            your own rating does.
-          </p>
-          <ul class="mute small tips">
-            <li>
-              Prop the phone up close to the pad, with the microphone (bottom edge) facing it.
-            </li>
-            <li>
-              Best: wired headphones, so the mic hears only the pad. With the speaker, keep the
-              volume moderate; the setup check tells you if the click is being picked up.
-            </li>
-            <li>
-              Bluetooth headphones (like AirPods) add delay, and the iPhone may switch to their
-              microphone. If you use them, pick the iPhone microphone below if it's offered, and
-              calibrate with Play along.
-            </li>
-            <li>
-              Calibrate once for each setup (speaker or headphones), so the numbers line up with
-              what you hear.
-            </li>
-          </ul>
-          <div class="go"><button class="primary" id="msGo">Start mic check</button></div>
-          <div id="msLive" hidden style="margin-top: 14px">
-            <div class="microw">
-              <div id="msFlash" aria-hidden="true">HIT</div>
-              <div>
-                <div class="num" id="msCount" style="font-size: 44px">0</div>
-                <div class="mute small">hits heard</div>
-              </div>
-            </div>
-            <div class="mute small" style="margin: 12px 0 4px">Input level</div>
-            <div id="msMeter"><i id="msBar"></i></div>
-          </div>
-          <label class="small slider"
-            >Sensitivity <input type="range" id="msSens" min="1" max="10" value="6" />
-            <span id="msSensV">6</span></label
+          <label class="switch"
+            ><input type="checkbox" id="micEnabled" role="switch" /> Use the microphone</label
           >
-          <label class="small slider" id="msDevRow" hidden
-            >Microphone
-            <select id="msDev"></select
-          ></label>
-          <h3 style="margin-top: 16px; font-size: 18px">Calibration</h3>
-          <p class="small" id="msCal"></p>
-          <div class="go">
-            <button id="msCalSpk">Calibrate: speaker</button
-            ><button id="msCalPlay">Calibrate: play along</button>
+          <p class="mute small" id="micOffNote" style="margin: 6px 0 0">
+            Off: the app never asks for the microphone, and mic timing is hidden everywhere.
+          </p>
+          <div id="micSetupBody" class="mic-only">
+            <p class="mute small" style="margin: 6px 0 10px">
+              With <b>Mic timing</b> switched on during a session, the app listens to your pad and
+              shows roughly how early or late your hits are against the click, for each hand.
+              Nothing is recorded or stored except the timing numbers.
+            </p>
+            <p class="small micsum" style="margin: 0 0 12px">
+              <b>Treat it as a rough guide, not a judge.</b> A phone mic hears room noise, stick
+              clicks and rebounds too, so some hits get miscounted. Flams, drags, buzz rolls, fast
+              notes and soft ghost notes are the hardest: they're still timed, but marked as rough.
+              If you rate a block Clean and the mic heard it very differently, its numbers aren't
+              saved (you can change that on the rating screen). The numbers never change your tempo;
+              only your own rating does.
+            </p>
+            <ul class="mute small tips">
+              <li>
+                Prop the phone up close to the pad, with the microphone (bottom edge) facing it.
+              </li>
+              <li>
+                Best: wired headphones, so the mic hears only the pad. With the speaker, keep the
+                volume moderate; the setup check tells you if the click is being picked up.
+              </li>
+              <li>
+                Bluetooth headphones (like AirPods) add delay, and the iPhone may switch to their
+                microphone. If you use them, pick the iPhone microphone below if it's offered, and
+                calibrate with Play along.
+              </li>
+              <li>
+                Calibrate once for each setup (speaker or headphones), so the numbers line up with
+                what you hear.
+              </li>
+            </ul>
+            <div class="go"><button class="primary" id="msGo">Start mic check</button></div>
+            <div id="msLive" hidden style="margin-top: 14px">
+              <div class="microw">
+                <div id="msFlash" aria-hidden="true">HIT</div>
+                <div>
+                  <div class="num" id="msCount" style="font-size: 44px">0</div>
+                  <div class="mute small">hits heard</div>
+                </div>
+              </div>
+              <div class="mute small" style="margin: 12px 0 4px">Input level</div>
+              <div id="msMeter"><i id="msBar"></i></div>
+            </div>
+            <label class="small slider"
+              >Sensitivity <input type="range" id="msSens" min="1" max="10" value="6" />
+              <span id="msSensV">6</span></label
+            >
+            <label class="small slider" id="msDevRow" hidden
+              >Microphone
+              <select id="msDev"></select
+            ></label>
+            <h3 style="margin-top: 16px; font-size: 18px">Calibration</h3>
+            <p class="small" id="msCal"></p>
+            <div class="go">
+              <button id="msCalSpk">Calibrate: speaker</button
+              ><button id="msCalPlay">Calibrate: play along</button>
+            </div>
+            <p class="small" id="msMsg" style="margin: 10px 0 0" aria-live="polite"></p>
           </div>
-          <p class="small" id="msMsg" style="margin: 10px 0 0" aria-live="polite"></p>
         </div>
       </section>
 

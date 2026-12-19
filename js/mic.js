@@ -27,10 +27,11 @@ import {
 } from "./timing.js";
 
 const SETTINGS_KEY = "rudiment-coach-mic";
-const SAVED_FIELDS = ["want", "lat", "sens", "dev", "calAt", "calMode", "bleed"];
+const SAVED_FIELDS = ["enabled", "want", "lat", "sens", "dev", "calAt", "calMode", "bleed"];
 
 export const MIC = {
   // saved settings
+  enabled: null, // master switch: off hides every mic feature (null = not chosen yet)
   want: false, // mic timing switched on in the session runner
   lat: null, // calibrated total delay in ms, or null
   sens: 6, // hit sensitivity 1-10
@@ -63,6 +64,11 @@ try {
 } catch {
   // unreadable settings: keep the defaults
 }
+// Before the switch existed: on if the mic had been used, otherwise off.
+if (typeof MIC.enabled !== "boolean") MIC.enabled = MIC.lat != null || !!MIC.want;
+
+/** Mic timing is active in sessions only when the feature is switched on and turned on there. */
+export const micActive = () => MIC.enabled && MIC.want;
 
 function saveSettings() {
   const out = {};
@@ -327,13 +333,13 @@ const uncalibratedNote = () =>
     : "";
 
 function drawStrip() {
+  $("mlStrip").toggleAttribute("hidden", false);
   const W = 320;
   const mid = W / 2;
-  const scale = 140 / 80; // ±80 ms fills the strip
+  const scale = 150 / 80; // ±80 ms fills the strip (early on the left, late on the right)
   let g =
     `<rect x="${mid - 20 * scale}" y="6" width="${40 * scale}" height="30" rx="4" fill="#26262c"/>` +
-    `<line x1="${mid}" x2="${mid}" y1="2" y2="40" stroke="#fff" stroke-width="2"/>` +
-    `<text x="4" y="42">early</text><text x="${W - 4}" y="42" text-anchor="end">late</text>`;
+    `<line x1="${mid}" x2="${mid}" y1="2" y2="40" stroke="#fff" stroke-width="2"/>`;
   MIC.recent.forEach((x, i) => {
     const X = mid + Math.max(-80, Math.min(80, x.ms)) * scale;
     const left = x.h === "L";
@@ -348,12 +354,13 @@ export function micDraw() {
   const pressed = String(!!MIC.want);
   $("oMic").setAttribute("aria-pressed", pressed);
   $("oMic").textContent = "Mic timing: " + (MIC.want ? "on" : "off");
-  $("oPat").disabled = MIC.want;
-  $("oPatLab").classList.toggle("mute", MIC.want);
+  $("oPat").disabled = micActive();
+  $("oPatLab").classList.toggle("mute", micActive());
   const s = getSession();
-  box.hidden = !(MIC.want && s);
+  box.hidden = !(micActive() && s);
   if (box.hidden) return;
   $("mlStrip").innerHTML = "";
+  $("mlStrip").toggleAttribute("hidden", true);
   if (MIC.error) return setLive("Mic off", "", "", esc(MIC.error));
   if (!MIC.live) return setLive("Mic starts when you tap Play", "", "", esc(uncalibratedNote()));
   const p = getPhase();
@@ -395,7 +402,7 @@ export function micDraw() {
 
 /** Opens the mic if mic timing is on. Call from a tap (Start, Play). */
 export function micEnsure() {
-  if (!MIC.want || MIC.live) return;
+  if (!micActive() || MIC.live) return;
   MIC.error = "";
   micOpen()
     .then(micDraw)
@@ -427,7 +434,7 @@ function flash() {
 }
 
 async function checkStart() {
-  if (getSession()) return;
+  if (getSession() || !MIC.enabled) return;
   try {
     await micOpen();
   } catch (e) {
@@ -574,7 +581,7 @@ function saveCalibration(seconds, mode) {
 }
 
 async function calibrate(mode) {
-  if (getSession() || MIC.calibrating) return;
+  if (getSession() || MIC.calibrating || !MIC.enabled) return;
   const wasChecking = !!check;
   checkStop();
   try {
@@ -616,9 +623,27 @@ export function initMic({ session, phase, onToggle }) {
     saveSettings();
     if (MIC.want) micEnsure();
     else micClose();
-    onToggle(MIC.want);
+    onToggle(micActive());
     micDraw();
   };
+  const applyEnabled = () => {
+    document.body.classList.toggle("no-mic", !MIC.enabled);
+    $("micEnabled").checked = MIC.enabled;
+    $("micOffNote").hidden = MIC.enabled;
+  };
+  $("micEnabled").onchange = () => {
+    MIC.enabled = $("micEnabled").checked;
+    saveSettings();
+    if (!MIC.enabled) {
+      checkStop();
+      micClose();
+      setupMsg("");
+    } else if (getSession()) micEnsure();
+    applyEnabled();
+    onToggle(micActive());
+    micDraw();
+  };
+  applyEnabled();
   $("msGo").onclick = () => {
     if (check) {
       checkStop();

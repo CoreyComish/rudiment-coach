@@ -2,7 +2,7 @@
  * Offline support. Every request goes to the network first, so updates show up
  * straight away; if the network is missing or slow, the cached copy is used.
  */
-const CACHE = "rudiment-coach-v2";
+const CACHE = "rudiment-coach-v3";
 const FILES = [
   "./",
   "index.html",

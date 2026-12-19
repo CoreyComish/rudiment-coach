@@ -9,7 +9,16 @@
 import { RUD, FAM, TIP, TIP_ID, ORDER, byId, WARM } from "./rudiments.js";
 import { $, esc, dstr, today, pdate, daysBetween, fmtDate, mmss, clampB } from "./util.js";
 import { A, ctxOn, mStart, mStop, mBpm, bAt, segAt, segLv, gapOff, chime } from "./audio.js";
-import { MIC, initMic, micDraw, micEnsure, micPause, micStepStart, micClose } from "./mic.js";
+import {
+  MIC,
+  micActive,
+  initMic,
+  micDraw,
+  micEnsure,
+  micPause,
+  micStepStart,
+  micClose,
+} from "./mic.js";
 import { summarize, summaryText, summaryShort, looksOff } from "./timing.js";
 import {
   STORE_KEY,
@@ -425,7 +434,8 @@ function drawNote(el, pat) {
     return;
   }
   const w = el.clientWidth || 600,
-    sc = w < 520 ? 1.15 : 1.5;
+    // Phones: smaller notation on short screens, so a lesson fits without scrolling.
+    sc = w >= 520 ? 1.5 : innerHeight < 620 ? 0.8 : innerHeight < 720 ? 0.9 : 1.0;
   const box = document.createElement("div");
   el.appendChild(box);
   try {
@@ -573,7 +583,7 @@ function lockScreen() {
 function startSession(saved) {
   ctxOn();
   A.sub = +$("oSub").value;
-  A.play = $("oPat").checked;
+  A.play = $("oPat").checked && !micActive();
   S = {
     plan: makePlan(),
     bi: 0,
@@ -682,10 +692,10 @@ function setPaused(p) {
     $("rPaused").textContent =
       S.left >= c.secs - 0.05
         ? c.bpm
-          ? "Ready when you are. Read the music and get set, then tap Play for a 4-beat count-in."
-          : "Ready when you are. Tap Play to start the timer."
+          ? "Ready? Read the music, then tap Play for a 4-beat count-in."
+          : "Ready? Tap Play to start the timer."
         : c.bpm
-          ? "Paused. Tap Play when you're ready; you'll get a 4-beat count-in."
+          ? "Paused. Tap Play for a 4-beat count-in."
           : "Paused. Tap Play when you're ready.";
   } else {
     S.endAt = null;
@@ -906,10 +916,15 @@ $("rateGo").onclick = () => {
     it = { id: blk.id, bpm: blk.bpm, rating: pick, top: pick === 3 ? blk.bpm : 0 };
   if (note) it.note = note;
   const mic = summarize(S.micB && S.micB[S.bi]);
-  if (mic && !$("rateMicSkip").checked) it.mic = mic;
+  if (mic && MIC.enabled && !$("rateMicSkip").checked) it.mic = mic;
   S.ratings[S.bi] = it;
   ctxOn();
   advanceBlock();
+};
+$("bOpts").onclick = () => {
+  const open = $("runOpts").hidden;
+  $("runOpts").hidden = !open;
+  $("bOpts").setAttribute("aria-expanded", String(open));
 };
 $("bPause").onclick = () => {
   if (S) setPaused(S.running);
@@ -954,7 +969,7 @@ $("bp").onclick = () => {
   if (A.on) mBpm(phaseBpm(cur(), cur().secs - S.left));
   showBpm();
 };
-$("oPat").onchange = (e) => (A.play = e.target.checked && !MIC.want);
+$("oPat").onchange = (e) => (A.play = e.target.checked && !micActive());
 $("oSub").onchange = (e) => {
   A.sub = +e.target.value;
   if (A.on) A.next = Math.ceil(A.sched);
@@ -1539,7 +1554,7 @@ function route() {
   if (v !== "rudiments" && libPlaying) {
     mStop();
     libPlaying = null;
-    A.play = $("oPat").checked;
+    A.play = $("oPat").checked && !micActive();
     renderLib();
   }
   if (v === "progress") renderProgress();
