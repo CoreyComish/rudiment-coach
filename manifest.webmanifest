@@ -1,7 +1,7 @@
 {
   "name": "Rudiment Coach",
   "short_name": "Rudiments",
-  "description": "Daily 30-minute drum rudiment practice for the practice pad.",
+  "description": "Daily drum rudiment practice for the practice pad.",
   "start_url": "./#today",
   "scope": "./",
   "display": "standalone",

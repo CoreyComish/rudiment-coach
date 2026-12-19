@@ -30,11 +30,45 @@ export function patternGap(pat) {
   return gap;
 }
 
+/** Robust spread: the median absolute deviation, scaled to match a standard deviation. */
+export const robustSpread = (a) => {
+  const m = median(a);
+  return 1.4826 * median(a.map((v) => Math.abs(v - m)));
+};
+
+/** Notes closer together than this (seconds) are not timed: the mic can't tell them apart reliably. */
+export const MIN_SPACING = 0.1;
+
+/** Beats from a note to its nearest neighbour in the (repeating) pattern, cached per pattern. */
+export function noteSpacing(pat, e) {
+  if (!pat._space) {
+    const b = pat.ev.map((x) => x.b);
+    const n = b.length;
+    pat._space = new Map(
+      pat.ev.map((x, i) => {
+        if (n < 2) return [x, pat.beats];
+        const prev = i > 0 ? b[i] - b[i - 1] : b[0] + pat.beats - b[n - 1];
+        const next = i < n - 1 ? b[i + 1] - b[i] : b[0] + pat.beats - b[i];
+        return [x, Math.min(prev, next)];
+      }),
+    );
+  }
+  return pat._space.get(e) ?? patternGap(pat);
+}
+
+/**
+ * Whether a note can be timed reliably. Skipped: buzz strokes (no single attack),
+ * flams and drags (grace notes blur the attack), and notes too close to a neighbour
+ * (fast rolls, quick doubles), where stray sounds are easily mistaken for the note.
+ * @param {object} e pattern event; @param {number} spacing seconds to the nearest note
+ */
+export const isTimeable = (e, spacing) => !e.z && !e.g && spacing >= MIN_SPACING;
+
 /**
  * How far (seconds) a hit may land from its note and still count as that note:
- * under half the distance to the neighbouring note, and never more than 100 ms.
+ * under half the distance to the nearest note, and never more than 100 ms.
  */
-export const matchWindow = (pat, bpm) => Math.min(0.1, (0.45 * patternGap(pat) * 60) / bpm);
+export const matchWindow = (spacing) => Math.min(0.1, 0.45 * spacing);
 
 /**
  * Finds the detected hit that belongs to an expected note.
@@ -61,7 +95,7 @@ export function matchNote(note, hits, delay) {
 }
 
 /** Running tally for a step or block. Offsets are in milliseconds. */
-export const newTally = () => ({ n: 0, hit: 0, errs: [], R: [], L: [] });
+export const newTally = () => ({ n: 0, hit: 0, skipped: 0, errs: [], R: [], L: [] });
 
 export function addToTally(tally, hand, ms) {
   tally.n++;
@@ -74,19 +108,18 @@ export function addToTally(tally, hand, ms) {
 /**
  * Compact summary saved with a rated block, as the optional "mic" field of a session item:
  * {n, heard (%), avg (ms, + = late), sd (ms), r?:{avg,sd}, l?:{avg,sd}}.
- * Returns null when too few hits were heard to say anything.
+ * avg is the median and sd a robust spread (scaled median absolute deviation), so a few
+ * false hits from room noise or grace notes don't swing the numbers.
+ * Returns null when too few notes were timed to say anything.
  */
 export function summarize(tally) {
   if (!tally || tally.hit < 8) return null;
   const r = Math.round;
-  const out = {
-    n: tally.n,
-    heard: r((tally.hit / tally.n) * 100),
-    avg: r(mean(tally.errs)),
-    sd: r(sdev(tally.errs)),
-  };
-  if (tally.R.length >= 4) out.r = { avg: r(mean(tally.R)), sd: r(sdev(tally.R)) };
-  if (tally.L.length >= 4) out.l = { avg: r(mean(tally.L)), sd: r(sdev(tally.L)) };
+  const stat = (a) => ({ avg: r(median(a)), sd: r(robustSpread(a)) });
+  const all = stat(tally.errs);
+  const out = { n: tally.n, heard: r((tally.hit / tally.n) * 100), avg: all.avg, sd: all.sd };
+  if (tally.R.length >= 4) out.r = stat(tally.R);
+  if (tally.L.length >= 4) out.l = stat(tally.L);
   return out;
 }
 
@@ -98,7 +131,7 @@ const signed = (v) => (v > 0 ? "+" : "") + v;
 /** One readable sentence for the rating and results screens. */
 export function summaryText(m) {
   if (!m) return "";
-  let t = `On average ${msWord(m.avg)}, spread \u00b1${m.sd} ms, heard ${m.heard}% of notes.`;
+  let t = `Roughly ${msWord(m.avg)}, spread \u00b1${m.sd} ms, heard ${m.heard}% of the timed notes.`;
   if (m.r && m.l)
     t += ` Right hand ${msWord(m.r.avg)} (\u00b1${m.r.sd}), left hand ${msWord(m.l.avg)} (\u00b1${m.l.sd}).`;
   return t;

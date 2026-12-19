@@ -4,6 +4,8 @@ import {
   median,
   patternGap,
   matchWindow,
+  noteSpacing,
+  isTimeable,
   matchNote,
   newTally,
   addToTally,
@@ -22,9 +24,31 @@ test("pattern gap and match window", () => {
   const singles = byId[1]; // 16th notes
   assert.equal(patternGap(singles), 0.25);
   // 16ths at 60 BPM are 250 ms apart: window is capped at 100 ms
-  assert.equal(matchWindow(singles, 60), 0.1);
+  assert.equal(matchWindow(0.25), 0.1);
   // at 120 BPM they are 125 ms apart: window is 45% of that
-  assert.ok(Math.abs(matchWindow(singles, 120) - 0.05625) < 1e-9);
+  assert.ok(Math.abs(matchWindow(0.125) - 0.05625) < 1e-9);
+});
+
+test("only clearly separate, plain strokes are timed", () => {
+  const flamTap = byId[22]; // >fR R >fL L
+  const [flam, tap] = flamTap.ev;
+  assert.equal(noteSpacing(flamTap, tap), 0.25);
+  assert.equal(isTimeable(flam, 0.25), false); // grace note
+  assert.equal(isTimeable(tap, 0.25), true);
+  assert.equal(isTimeable(tap, 0.08), false); // too fast to separate
+  const buzz = byId[4].ev[0];
+  assert.equal(isTimeable(buzz, 0.5), false);
+  // sextuplet 16ths inside the single stroke four
+  const ssf = byId[2];
+  assert.ok(Math.abs(noteSpacing(ssf, ssf.ev[0]) - 1 / 6) < 1e-9);
+});
+
+test("robust stats shrug off a stray hit", () => {
+  const t = newTally();
+  for (const ms of [2, -3, 4, 0, 1, -2, 3, 2, 90]) addToTally(t, "R", ms);
+  const s = summarize(t);
+  assert.equal(s.avg, 2);
+  assert.ok(s.sd <= 4, `spread ${s.sd}`);
 });
 
 test("matchNote picks the closest hit, after removing the delay", () => {
@@ -59,7 +83,7 @@ test("summary needs enough hits and splits the hands", () => {
   assert.equal(s.avg, 12);
   assert.equal(s.r.avg, 4);
   assert.equal(s.l.avg, 20);
-  assert.equal(summaryShort(s), "mic avg +12 ms, spread 8 ms, R +4 / L +20 ms, heard 92%");
+  assert.equal(summaryShort(s), "mic avg +12 ms, spread 12 ms, R +4 / L +20 ms, heard 92%");
 });
 
 test("msWord", () => {

@@ -14,11 +14,13 @@
 import { A, ctxOn, tap, blip } from "./audio.js";
 import { $, esc, today, fmtDate, sleep } from "./util.js";
 import {
-  mean,
   sdev,
   median,
   matchNote,
   matchWindow,
+  noteSpacing,
+  isTimeable,
+  robustSpread,
   newTally,
   addToTally,
   msWord,
@@ -232,8 +234,13 @@ async function listDevices() {
 
 /** Hooked into the metronome: every pattern note it schedules becomes an expected note. */
 function expectNote(t, e) {
-  if (!MIC.live || !MIC.step || e.z) return; // buzz strokes have no single attack to time
-  MIC.expected.push({ t, h: e.h, g: e.g, w: matchWindow(A.pat, A.bpm) });
+  if (!MIC.live || !MIC.step) return;
+  const spacing = (noteSpacing(A.pat, e) * 60) / A.bpm;
+  if (!isTimeable(e, spacing)) {
+    MIC.step.skipped++;
+    return;
+  }
+  MIC.expected.push({ t, h: e.h, g: e.g, w: matchWindow(spacing) });
 }
 
 export function micStepStart() {
@@ -313,7 +320,7 @@ function setLive(verdict, cls, spread, hands) {
 
 const uncalibratedNote = () =>
   MIC.lat == null
-    ? "Not calibrated yet, so the numbers may be shifted. Calibrate under Progress › Mic timing setup."
+    ? "Not calibrated yet, so the numbers may be shifted. Calibrate under Options › Mic timing setup."
     : "";
 
 function drawStrip() {
@@ -349,6 +356,14 @@ export function micDraw() {
   const p = getPhase();
   if (!p || !p.bpm) return setLive("No click in this step", "", "", "");
   const st = MIC.step;
+  if (st && !st.n && st.skipped > 8) {
+    return setLive(
+      "Not timed here",
+      "",
+      "",
+      "Flams, drags, buzz strokes and notes this fast aren't timed: the mic can't pick them apart reliably.",
+    );
+  }
   if (MIC.recent.length < 4) {
     const deaf = st && st.n > 8 && !st.hit;
     return setLive(
@@ -357,15 +372,15 @@ export function micDraw() {
       "",
       esc(
         deaf
-          ? "Move the phone closer to the pad, or raise the sensitivity under Progress › Mic timing setup."
+          ? "Move the phone closer to the pad, or raise the sensitivity under Options › Mic timing setup."
           : uncalibratedNote(),
       ),
     );
   }
   const last = MIC.recent.slice(-12).map((x) => x.ms);
-  const avg = Math.round(mean(last));
-  const spread = Math.round(sdev(last));
-  const hand = (k) => (st[k].length >= 3 ? Math.round(mean(st[k].slice(-24))) : null);
+  const avg = Math.round(median(last));
+  const spread = Math.round(robustSpread(last));
+  const hand = (k) => (st[k].length >= 3 ? Math.round(median(st[k].slice(-24))) : null);
   const r = hand("R");
   const l = hand("L");
   const parts = [];
@@ -641,7 +656,7 @@ export function initMic({ session, phase, onToggle }) {
     micDraw();
   });
   window.addEventListener("hashchange", () => {
-    if (location.hash !== "#progress") checkStop();
+    if (location.hash !== "#options") checkStop();
   });
   micDraw();
 }

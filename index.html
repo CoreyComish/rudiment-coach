@@ -6,7 +6,7 @@
     <title>Rudiment Coach</title>
     <meta
       name="description"
-      content="A daily 30-minute drum rudiment practice coach for the practice pad: timed sessions, a built-in metronome, notation for the 40 PAS rudiments, adaptive tempos and optional mic timing feedback."
+      content="A daily drum rudiment practice coach for the practice pad: timed sessions, a built-in metronome, notation for the 40 PAS rudiments, adaptive tempos and optional mic timing feedback."
     />
     <meta name="theme-color" content="#000000" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -26,12 +26,13 @@
       <div class="wrap">
         <div>
           <h1 class="display">Rudiment Coach</h1>
-          <p id="sub">30 minutes a day on the practice pad · the 40 PAS rudiments</p>
+          <p id="sub">Daily practice on the pad · the 40 PAS rudiments</p>
           <p id="status">Loading your progress…</p>
         </div>
         <nav>
           <a href="#today" id="t-today">Today</a><a href="#progress" id="t-progress">Progress</a
-          ><a href="#rudiments" id="t-rudiments">Rudiments</a>
+          ><a href="#rudiments" id="t-rudiments">Rudiments</a
+          ><a href="#options" id="t-options">Options</a>
         </nav>
       </div>
     </header>
@@ -173,8 +174,21 @@
           </p>
           <div class="bars" id="bars"></div>
         </div>
+      </section>
+
+      <section id="v-options" hidden>
+        <h2 class="display" style="font-size: 40px">Options</h2>
         <div class="card chartbox" id="planCard">
           <h3>Plan settings</h3>
+          <label class="small slider" for="minSel"
+            >Practice time per day
+            <input type="range" id="minSel" min="10" max="60" step="5" value="30" />
+            <span id="minVal">30 min</span></label
+          >
+          <p class="mute small" style="margin: 8px 0 0">
+            Under 18 minutes the plan drops both review blocks, and under 25 minutes it keeps one.
+            Every step grows or shrinks to fit.
+          </p>
           <label class="small slider" for="weakSel"
             >Extra practice for a weaker hand
             <select id="weakSel">
@@ -187,7 +201,7 @@
             Adds a hand-alone warm-up and gives that hand twice as long in the slow,
             hands-separately step.
           </p>
-          <p class="small" id="weakMsg" style="margin: 6px 0 0" aria-live="polite"></p>
+          <p class="small" id="planMsg" style="margin: 6px 0 0" aria-live="polite"></p>
         </div>
         <div class="card chartbox" id="dataCard">
           <h3>Your data</h3>
@@ -235,11 +249,18 @@
           </div>
         </div>
         <div class="card chartbox" id="micCard">
-          <h3>Mic timing setup</h3>
+          <h3>Mic timing setup <span class="chip a" style="vertical-align: middle">beta</span></h3>
           <p class="mute small" style="margin: 6px 0 10px">
             With <b>Mic timing</b> switched on during a session, the app listens to your pad and
-            shows how early or late each hit is against the click, for each hand. Nothing is
-            recorded or stored except the timing numbers.
+            shows roughly how early or late your hits are against the click, for each hand. Nothing
+            is recorded or stored except the timing numbers.
+          </p>
+          <p class="small micsum" style="margin: 0 0 12px">
+            <b>Treat it as a rough guide, not a judge.</b> A phone mic hears room noise, stick
+            clicks and rebounds too, so some hits get miscounted. To stay useful, it only times
+            plain strokes with some space around them, and leaves out flams, drags, buzz rolls and
+            notes faster than about 10 per second. Ghost notes may simply go unheard. The numbers
+            never change your tempo; only your own rating does.
           </p>
           <ul class="mute small tips">
             <li>

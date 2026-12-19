@@ -2,7 +2,7 @@
   "name": "rudiment-coach",
   "version": "1.0.0",
   "private": true,
-  "description": "Daily 30-minute drum rudiment practice coach for the practice pad.",
+  "description": "Daily drum rudiment practice coach for the practice pad.",
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",

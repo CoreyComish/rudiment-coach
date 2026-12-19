@@ -1,6 +1,6 @@
 # Rudiment Coach
 
-A daily 30-minute drum rudiment practice coach for the practice pad, made for the phone.
+A daily drum rudiment practice coach for the practice pad, made for the phone.
 It works through the 40 PAS International Drum Rudiments with timed sessions, a built-in
 metronome, notation, adaptive tempos and, optionally, mic timing feedback.
 
@@ -9,7 +9,8 @@ can be added to the iPhone Home Screen.
 
 ## Features
 
-- **Daily plan (30 min):** warm-up, a focus rudiment, two review rudiments and a cool-down.
+- **Daily plan (10 to 60 min, default 30):** warm-up, a focus rudiment, two review rudiments and
+  a cool-down. Shorter sessions drop review blocks first, and every step scales to fit.
   Steps include hands separately, tempo ladders, dynamics, leading with the other hand, a gap
   click, an open–closed–open tempo sweep, accent work and interleaving.
 - **Adaptive tempos:** rate each block 1–3 (sloppy, okay, clean). Clean raises the tempo 4 BPM,
@@ -17,8 +18,8 @@ can be added to the iPhone Home Screen.
   after two clean ratings on the focus, or five sessions ending on okay or better.
 - **Metronome:** count-in, finishes the bar at the end of a step, click on quarters, 8ths or
   16ths, optional pattern playback, and it keeps sounding with the iPhone's silent switch on.
-- **Mic timing (optional):** listens to the pad and shows how early or late each hit is against
-  the click, for each hand. See [How mic timing works](#how-mic-timing-works).
+- **Mic timing (optional, beta):** listens to the pad and shows roughly how early or late your
+  hits are against the click, for each hand. See [How mic timing works](#how-mic-timing-works).
 - **Progress:** streak, calendar, tempo chart per rudiment, CSV export, and "Copy data" text for
   getting a review of your progress from an AI assistant or a teacher.
 - **Backup and restore:** download a JSON backup and restore it later or on another device.
@@ -36,7 +37,7 @@ inside the Home Screen app, not from a Safari tab.
 
 Progress is stored only in the browser on your device (`localStorage`), never sent anywhere.
 Removing the app from the Home Screen or clearing website data deletes it, so download a backup
-now and then (**Progress › Your data › Back up**) and keep it in iCloud Drive or similar.
+now and then (**Options › Your data › Back up**) and keep it in iCloud Drive or similar.
 **Restore** accepts a backup file or the text from **Copy data**.
 
 Storage keys:
@@ -65,6 +66,13 @@ Calibration measures it in one of two ways:
   land exactly on a click are ignored.
 - **Play along:** you play 16 strokes with the click (for headphones, where the mic can't hear
   the click). This assumes you play with the click, so its accuracy depends on your playing.
+
+Only notes that can be timed reliably are scored: plain strokes at least 100 ms from the
+nearest note. Flams and drags (grace notes blur the attack), buzz strokes and fast rolls are
+left out, and the averages use medians and a robust spread so that a few false hits don't
+swing them. Even so, a phone mic picks up room noise, stick clicks and rebounds, and very soft
+ghost notes may go unheard, so treat the numbers as a rough guide. They never change the plan;
+only your own ratings do.
 
 While the mic is on, the click switches to a soft sine tone with almost no energy above 3 kHz,
 and pattern playback is turned off, so the app's own sounds are not mistaken for hits.

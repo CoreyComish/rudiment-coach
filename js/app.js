@@ -1,5 +1,5 @@
 /**
- * Rudiment Coach: daily 30-minute rudiment practice for the practice pad.
+ * Rudiment Coach: daily rudiment practice (10 to 60 minutes) for the practice pad.
  *
  * This module owns the saved progress (ST = state, SESS = sessions), builds each
  * day's plan, runs the timed session, and renders the Today, Progress and
@@ -48,7 +48,7 @@ function statusLine() {
     return "Tip: tap Share, then Add to Home Screen, and use the app from there. On iPhone the Home Screen app keeps its own saved progress, separate from Safari.";
   return empty
     ? "Progress saves on this device only."
-    : "Progress saves on this device only. Download a backup now and then (Progress › Your data).";
+    : "Progress saves on this device only. Download a backup now and then (Options › Your data).";
 }
 
 function load() {
@@ -79,7 +79,15 @@ function save() {
 function unlockedIds() {
   return ORDER.slice(0, ST.unlocked);
 }
+/** Daily practice time in minutes (a per-person setting saved with the progress): 10-60, default 30. */
+function practiceMinutes() {
+  const m = Number(ST.dailyMinutes);
+  return m >= 10 && m <= 60 ? Math.round(m / 5) * 5 : 30;
+}
 function makePlan() {
+  const minutes = practiceMinutes();
+  // Shorter sessions keep the focus rudiment and drop review blocks first.
+  const reviews = minutes >= 25 ? 2 : minutes >= 18 ? 1 : 0;
   const ids = unlockedIds(),
     focus = ids[ids.length - 1],
     t = today();
@@ -238,7 +246,7 @@ function makePlan() {
         step: i,
         how:
           i < 3
-            ? "One minute at each tempo. Stay relaxed as it speeds up, and keep the sound even."
+            ? "Same time at each tempo. Stay relaxed as it speeds up, and keep the sound even."
             : "Top of the ladder, a little past your working tempo. Keep it controlled. If it falls apart, ease off rather than tensing up.",
       })),
       {
@@ -266,88 +274,90 @@ function makePlan() {
   const r1 = rev[0],
     b1 = B(r1),
     l1 = ladder(b1, [-4, 0, 4]);
-  blocks.push({
-    kind: "rud",
-    role: "Review",
-    id: r1,
-    bpm: b1,
-    top: l1[2],
-    phases: [
-      ...l1.map((b, i) => ({
-        name: "Tempo ladder",
-        secs: 60,
-        bpm: b,
-        pat: P(r1),
-        steps: l1,
-        step: i,
-        how: "One minute at each tempo. Listen for evenness between your hands.",
-      })),
-      {
-        name: "Gap click",
-        secs: 120,
-        bpm: b1,
-        pat: P(r1),
-        gap: true,
-        how: "The click (and pattern playback, if on) plays 4 beats, then goes silent for 4. Keep playing through the gap. If you're still lined up when it comes back, your inner time is solid.",
-      },
-      {
-        name: "Left lead, flat and even",
-        secs: 60,
-        bpm: clampB(b1 - 4),
-        pat: Pm(r1),
-        how:
-          (P(r1).hasAcc ? "Ignore the accents. " : "") +
-          "Lead with your left hand (the music is mirrored). Every note at the same low height, about 2 inches, perfectly even. Listen for the left matching the right.",
-      },
-    ],
-  });
+  if (reviews >= 1)
+    blocks.push({
+      kind: "rud",
+      role: "Review",
+      id: r1,
+      bpm: b1,
+      top: l1[2],
+      phases: [
+        ...l1.map((b, i) => ({
+          name: "Tempo ladder",
+          secs: 60,
+          bpm: b,
+          pat: P(r1),
+          steps: l1,
+          step: i,
+          how: "Same time at each tempo. Listen for evenness between your hands.",
+        })),
+        {
+          name: "Gap click",
+          secs: 120,
+          bpm: b1,
+          pat: P(r1),
+          gap: true,
+          how: "The click (and pattern playback, if on) plays 4 beats, then goes silent for 4. Keep playing through the gap. If you're still lined up when it comes back, your inner time is solid.",
+        },
+        {
+          name: "Left lead, flat and even",
+          secs: 60,
+          bpm: clampB(b1 - 4),
+          pat: Pm(r1),
+          how:
+            (P(r1).hasAcc ? "Ignore the accents. " : "") +
+            "Lead with your left hand (the music is mirrored). Every note at the same low height, about 2 inches, perfectly even. Listen for the left matching the right.",
+        },
+      ],
+    });
   const r2 = rev[1],
     b2 = B(r2),
     mixB = clampB(Math.min(b2, fb) - 4);
-  blocks.push({
-    kind: "rud",
-    role: "Review",
-    id: r2,
-    bpm: b2,
-    top: clampB(b2 + 4),
-    phases: [
-      {
-        name: "Open – closed – open",
-        secs: 180,
-        bpm: clampB(b2 - 12),
-        sweep: [clampB(b2 - 12), clampB(b2 + 4)],
-        pat: P(r2),
-        how: "The tempo glides slowly up to fast (closed) and back down to slow (open). Stay with the click the whole way.",
-      },
-      {
-        name: "Big accents, small taps",
-        secs: 120,
-        bpm: clampB(b2 - 4),
-        pat: P(r2).hasAcc ? P(r2) : P(r2).accv,
-        how:
-          (P(r2).hasAcc
-            ? ""
-            : "This rudiment has no accents of its own, so this step adds them on " +
-              P(r2).accv.desc +
-              " (the > marks in the music). ") +
-          "Make the difference between accents and taps really obvious: accents from 12 inches, taps from 2.",
-      },
-      {
-        name: "Mix it up",
-        secs: 60,
-        bpm: mixB,
-        pat: P(r2),
-        segs: {
-          repeat: true,
-          list: [
-            { n: 16, lab: P(r2).name, sub: "Switch every 4 bars", pat: P(r2) },
-            { n: 16, lab: P(f).name, sub: "Switch every 4 bars", pat: P(f) },
-          ],
+  if (reviews >= 2)
+    blocks.push({
+      kind: "rud",
+      role: "Review",
+      id: r2,
+      bpm: b2,
+      top: clampB(b2 + 4),
+      phases: [
+        {
+          name: "Open – closed – open",
+          secs: 180,
+          bpm: clampB(b2 - 12),
+          sweep: [clampB(b2 - 12), clampB(b2 + 4)],
+          pat: P(r2),
+          how: "The tempo glides slowly up to fast (closed) and back down to slow (open). Stay with the click the whole way.",
         },
-        how: "Swap between two rudiments every 4 bars without stopping; the music changes when it's time. Mixing rudiments feels harder in the moment, but it helps them stick from day to day.",
-      },
-    ],
-  });
+        {
+          name: "Big accents, small taps",
+          secs: 120,
+          bpm: clampB(b2 - 4),
+          pat: P(r2).hasAcc ? P(r2) : P(r2).accv,
+          how:
+            (P(r2).hasAcc
+              ? ""
+              : "This rudiment has no accents of its own, so this step adds them on " +
+                P(r2).accv.desc +
+                " (the > marks in the music). ") +
+            "Make the difference between accents and taps really obvious: accents from 12 inches, taps from 2.",
+        },
+        {
+          name: "Mix it up",
+          secs: 60,
+          bpm: mixB,
+          pat: P(r2),
+          segs: {
+            repeat: true,
+            list: [
+              { n: 16, lab: P(r2).name, sub: "Switch every 4 bars", pat: P(r2) },
+              { n: 16, lab: P(f).name, sub: "Switch every 4 bars", pat: P(f) },
+            ],
+          },
+          how: "Swap between two rudiments every 4 bars without stopping; the music changes when it's time. Mixing rudiments feels harder in the moment, but it helps them stick from day to day.",
+        },
+      ],
+    });
   blocks.push({
     kind: "cool",
     title: "Cool-down",
@@ -375,11 +385,32 @@ function makePlan() {
       },
     ],
   });
+  fitToTime(blocks, minutes);
   blocks.forEach((b) => {
     b.secs = b.phases.reduce((a, p) => a + p.secs, 0);
     if (b.kind === "rud") b.title = P(b.id).name;
   });
   return blocks;
+}
+
+/**
+ * Scales every step so the plan fills the chosen practice time, in 15-second units.
+ * A hands-separately step always keeps room for its separate-hand bars plus some time
+ * with both hands, and no step drops under 30 seconds.
+ */
+function fitToTime(blocks, minutes) {
+  const base = blocks.reduce((a, b) => a + b.phases.reduce((x, p) => x + p.secs, 0), 0);
+  const k = (minutes * 60) / base;
+  for (const b of blocks) {
+    for (const p of b.phases) {
+      let secs = Math.round((p.secs * k) / 15) * 15;
+      if (p.segs && !p.segs.repeat && p.bpm) {
+        const beats = p.segs.list.reduce((a, q) => a + q.n, 0);
+        secs = Math.max(secs, Math.ceil(((beats * 60) / p.bpm + 30) / 15) * 15);
+      }
+      p.secs = Math.max(30, secs);
+    }
+  }
 }
 
 // ---------- Notation ----------
@@ -609,6 +640,7 @@ function saveRun() {
         ratings: S.ratings,
         elapsed: S.elapsed,
         rate: !$("rate").hidden,
+        mins: practiceMinutes(),
         micB: S.micB,
       }),
     );
@@ -626,7 +658,8 @@ function clearRun() {
 function savedRun() {
   try {
     const r = JSON.parse(localStorage.getItem(RUN_KEY) || "null");
-    return r && r.date === today() ? r : null;
+    // A resume only fits the plan it was saved with.
+    return r && r.date === today() && (r.mins || 30) === practiceMinutes() ? r : null;
   } catch {
     return null;
   }
@@ -1030,17 +1063,17 @@ function renderToday() {
   } else if (!SESS.length && !ST.days.length && loaded) {
     ban.hidden = false;
     ban.innerHTML =
-      "<b>Coming from the Claude version?</b> Bring your progress over first: Progress › Your data › Restore." +
+      "<b>Coming from the Claude version?</b> Bring your progress over first: Options › Your data › Restore." +
       (isIOS() && !installed()
         ? " Add this app to your Home Screen before you restore, and restore from there: on iPhone the Home Screen app keeps its own data."
         : "") +
-      '<div class="go"><a class="btn" href="#progress" id="goRestore">Restore my progress</a></div>';
+      '<div class="go"><a class="btn" href="#options" id="goRestore">Restore my progress</a></div>';
     $("goRestore").onclick = () => setTimeout(openRestore, 0);
   } else ban.hidden = true;
   const sr = !S && loaded && savedRun();
   if (sr) {
     ban.hidden = false;
-    ban.innerHTML = `<b>You have a session in progress</b> (block ${sr.bi + 1} of 5${sr.rate ? ", waiting for your rating" : ", " + mmss(sr.left) + " left in this step"}).<div class="go"><button class="primary" id="resumeBtn">Resume session</button><button id="discardBtn">Start over</button></div>`;
+    ban.innerHTML = `<b>You have a session in progress</b> (block ${sr.bi + 1} of ${plan.length}${sr.rate ? ", waiting for your rating" : ", " + mmss(sr.left) + " left in this step"}).<div class="go"><button class="primary" id="resumeBtn">Resume session</button><button id="discardBtn">Start over</button></div>`;
     $("resumeBtn").onclick = () => startSession(sr);
     $("discardBtn").onclick = () => {
       clearRun();
@@ -1048,7 +1081,7 @@ function renderToday() {
     };
   }
   $("dayTitle").textContent =
-    (done ? "Tomorrow · Day " + (dayN + 1) : "Day " + dayN) + " · 30 minutes";
+    (done ? "Tomorrow · Day " + (dayN + 1) : "Day " + dayN) + ` · ${practiceMinutes()} minutes`;
   const f = ORDER[ST.unlocked - 1];
   $("dayMeta").textContent =
     `${ST.unlocked} of 40 rudiments unlocked · current focus: ${byId[f].name}`;
@@ -1076,8 +1109,12 @@ function renderToday() {
 }
 
 // ---------- Render: progress ----------
-function renderProgress() {
+function renderOptions() {
   $("weakSel").value = ST.weakHand || "";
+  $("minSel").value = practiceMinutes();
+  $("minVal").textContent = practiceMinutes() + " min";
+}
+function renderProgress() {
   const ids = unlockedIds(),
     t = today();
   let streak = 0;
@@ -1302,7 +1339,7 @@ function exportText() {
     L = [];
   L.push(`Rudiment Coach data, exported ${today()}`);
   L.push(
-    `Sessions: ${ST.sessions} · Minutes: ${ST.minutes} · Days practiced: ${ST.days.length} · Unlocked: ${ST.unlocked}/40 · Current focus: ${byId[ORDER[ST.unlocked - 1]].name}`,
+    `Sessions: ${ST.sessions} · Minutes: ${ST.minutes} · Daily practice time: ${practiceMinutes()} min · Days practiced: ${ST.days.length} · Unlocked: ${ST.unlocked}/40 · Current focus: ${byId[ORDER[ST.unlocked - 1]].name}`,
   );
   L.push("");
   L.push(
@@ -1412,17 +1449,25 @@ function preview(text) {
   $("restoreGo").hidden = false;
 }
 // Plan settings (saved in the progress, so backups carry them)
+function savePlanSetting() {
+  try {
+    save();
+    $("planMsg").textContent = "Saved. Takes effect from your next session.";
+  } catch (e) {
+    $("planMsg").textContent = "Couldn't save: " + e.message;
+  }
+  if (!S) renderToday();
+}
 $("weakSel").onchange = () => {
   const v = $("weakSel").value;
   if (v) ST.weakHand = v;
   else delete ST.weakHand;
-  try {
-    save();
-    $("weakMsg").textContent = "Saved. Takes effect from your next session.";
-  } catch (e) {
-    $("weakMsg").textContent = "Couldn't save: " + e.message;
-  }
-  if (!S) renderToday();
+  savePlanSetting();
+};
+$("minSel").oninput = () => ($("minVal").textContent = $("minSel").value + " min");
+$("minSel").onchange = () => {
+  ST.dailyMinutes = Number($("minSel").value);
+  savePlanSetting();
 };
 $("restoreOpen").onclick = () => {
   $("restoreBox").hidden ? openRestore() : ($("restoreBox").hidden = true);
@@ -1478,7 +1523,7 @@ $("copyData").onclick = async () => {
 };
 
 // ---------- Routing ----------
-const VIEWS = ["today", "progress", "rudiments"];
+const VIEWS = ["today", "progress", "rudiments", "options"];
 function route() {
   let v = location.hash.slice(1);
   if (!VIEWS.includes(v)) v = "today";
@@ -1495,6 +1540,7 @@ function route() {
     renderLib();
   }
   if (v === "progress") renderProgress();
+  if (v === "options") renderOptions();
 }
 window.addEventListener("hashchange", route);
 function renderAll() {
