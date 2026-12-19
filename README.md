@@ -67,12 +67,13 @@ Calibration measures it in one of two ways:
 - **Play along:** you play 16 strokes with the click (for headphones, where the mic can't hear
   the click). This assumes you play with the click, so its accuracy depends on your playing.
 
-Only notes that can be timed reliably are scored: plain strokes at least 100 ms from the
-nearest note. Flams and drags (grace notes blur the attack), buzz strokes and fast rolls are
-left out, and the averages use medians and a robust spread so that a few false hits don't
-swing them. Even so, a phone mic picks up room noise, stick clicks and rebounds, and very soft
-ghost notes may go unheard, so treat the numbers as a rough guide. They never change the plan;
-only your own ratings do.
+Flams and drags (grace notes blur the attack), buzz strokes and notes less than 100 ms apart
+(fast rolls, quick doubles) are hard to time from a phone mic. They are still timed, but a block
+made mostly of them is flagged as a rough guide. The averages use medians and a robust spread,
+so a few false hits don't swing them. If you rate a block clean while the mic heard it very
+differently (more than 30 ms off on average, a spread over 35 ms, or under 70% of notes heard),
+the mic numbers for that block are not saved; a checkbox on the rating screen overrides this
+either way. The numbers never change the plan; only your own ratings do.
 
 While the mic is on, the click switches to a soft sine tone with almost no energy above 3 kHz,
 and pattern playback is turned off, so the app's own sounds are not mistaken for hits.

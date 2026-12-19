@@ -19,7 +19,7 @@ import {
   matchNote,
   matchWindow,
   noteSpacing,
-  isTimeable,
+  isTricky,
   robustSpread,
   newTally,
   addToTally,
@@ -236,11 +236,14 @@ async function listDevices() {
 function expectNote(t, e) {
   if (!MIC.live || !MIC.step) return;
   const spacing = (noteSpacing(A.pat, e) * 60) / A.bpm;
-  if (!isTimeable(e, spacing)) {
-    MIC.step.skipped++;
-    return;
-  }
-  MIC.expected.push({ t, h: e.h, g: e.g, w: matchWindow(spacing) });
+  MIC.expected.push({
+    t,
+    h: e.h,
+    g: e.g,
+    z: e.z,
+    w: matchWindow(spacing),
+    tricky: isTricky(e, spacing),
+  });
 }
 
 export function micStepStart() {
@@ -256,12 +259,12 @@ export function micPause() {
 }
 
 function record(note, ms) {
-  addToTally(MIC.step, note.h, ms);
+  addToTally(MIC.step, note.h, ms, note.tricky);
   const s = getSession();
   if (s && s.plan[s.bi].kind === "rud") {
     s.micB = s.micB || {};
     s.micB[s.bi] = s.micB[s.bi] || newTally();
-    addToTally(s.micB[s.bi], note.h, ms);
+    addToTally(s.micB[s.bi], note.h, ms, note.tricky);
   }
   if (ms != null) {
     MIC.recent.push({ ms, h: note.h });
@@ -356,14 +359,6 @@ export function micDraw() {
   const p = getPhase();
   if (!p || !p.bpm) return setLive("No click in this step", "", "", "");
   const st = MIC.step;
-  if (st && !st.n && st.skipped > 8) {
-    return setLive(
-      "Not timed here",
-      "",
-      "",
-      "Flams, drags, buzz strokes and notes this fast aren't timed: the mic can't pick them apart reliably.",
-    );
-  }
   if (MIC.recent.length < 4) {
     const deaf = st && st.n > 8 && !st.hit;
     return setLive(
@@ -387,6 +382,8 @@ export function micDraw() {
   if (r != null) parts.push(`<span class="hR">Right ${esc(msWord(r))}</span>`);
   if (l != null) parts.push(`<span class="hL">Left ${esc(msWord(l))}</span>`);
   if (st.n) parts.push(`heard ${Math.round((st.hit / st.n) * 100)}%`);
+  if (st.tricky > st.n / 2)
+    parts.push("rough here: flams, drags and fast notes are hard to hear apart");
   setLive(
     Math.abs(avg) <= 10 ? "On time" : `${Math.abs(avg)} ms ${avg < 0 ? "early" : "late"}`,
     Math.abs(avg) <= 10 ? "ok" : "off",

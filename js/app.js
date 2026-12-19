@@ -10,7 +10,7 @@ import { RUD, FAM, TIP, TIP_ID, ORDER, byId, WARM } from "./rudiments.js";
 import { $, esc, dstr, today, pdate, daysBetween, fmtDate, mmss, clampB } from "./util.js";
 import { A, ctxOn, mStart, mStop, mBpm, bAt, segAt, segLv, gapOff, chime } from "./audio.js";
 import { MIC, initMic, micDraw, micEnsure, micPause, micStepStart, micClose } from "./mic.js";
-import { summarize, summaryText, summaryShort } from "./timing.js";
+import { summarize, summaryText, summaryShort, looksOff } from "./timing.js";
 import {
   STORE_KEY,
   RUN_KEY,
@@ -883,8 +883,9 @@ function showRate() {
   $("noteIn").value = "";
   $("rateGo").disabled = true;
   const mic = summarize(S.micB && S.micB[S.bi]);
-  $("rateMic").hidden = !mic;
+  $("rateMicBox").hidden = !mic;
   $("rateMic").innerHTML = mic ? "<b>Mic timing:</b> " + esc(summaryText(mic)) : "";
+  $("rateMicSkip").checked = false;
   $("rateGo").textContent =
     S.bi < S.plan.length - 1 ? "Continue to " + S.plan[S.bi + 1].title : "Finish";
   window.scrollTo(0, 0);
@@ -894,6 +895,8 @@ $("rbtns").addEventListener("click", (e) => {
   if (!b) return;
   pick = +b.dataset.r;
   [...$("rbtns").children].forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  // You played it clean but the mic heard otherwise: trust your ears and drop the mic numbers.
+  $("rateMicSkip").checked = pick === 3 && looksOff(summarize(S.micB && S.micB[S.bi]));
   $("rateGo").disabled = false;
 });
 // top (fastest clean BPM) is kept for compatibility: a clean rating logs the block's working tempo
@@ -903,7 +906,7 @@ $("rateGo").onclick = () => {
     it = { id: blk.id, bpm: blk.bpm, rating: pick, top: pick === 3 ? blk.bpm : 0 };
   if (note) it.note = note;
   const mic = summarize(S.micB && S.micB[S.bi]);
-  if (mic) it.mic = mic;
+  if (mic && !$("rateMicSkip").checked) it.mic = mic;
   S.ratings[S.bi] = it;
   ctxOn();
   advanceBlock();

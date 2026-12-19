@@ -117,7 +117,13 @@
             Rate the whole block as strictly as you like. Clean raises the tempo 4 BPM next time.
             Okay keeps it, and two okays in a row nudge it up 2. Sloppy drops it 4.
           </p>
-          <p id="rateMic" class="micsum" hidden></p>
+          <div id="rateMicBox" class="micsum" hidden>
+            <p id="rateMic" style="margin: 0"></p>
+            <label class="small slider" style="margin-top: 8px"
+              ><input type="checkbox" id="rateMicSkip" /> The mic got it wrong: don't save these
+              numbers</label
+            >
+          </div>
           <div class="rbtns" id="rbtns">
             <button data-r="1"><b>1</b>Sloppy<span>fell apart / uneven</span></button>
             <button data-r="2"><b>2</b>Okay<span>mostly there</span></button>
@@ -257,10 +263,11 @@
           </p>
           <p class="small micsum" style="margin: 0 0 12px">
             <b>Treat it as a rough guide, not a judge.</b> A phone mic hears room noise, stick
-            clicks and rebounds too, so some hits get miscounted. To stay useful, it only times
-            plain strokes with some space around them, and leaves out flams, drags, buzz rolls and
-            notes faster than about 10 per second. Ghost notes may simply go unheard. The numbers
-            never change your tempo; only your own rating does.
+            clicks and rebounds too, so some hits get miscounted. Flams, drags, buzz rolls, fast
+            notes and soft ghost notes are the hardest: they're still timed, but marked as rough. If
+            you rate a block Clean and the mic heard it very differently, its numbers aren't saved
+            (you can change that on the rating screen). The numbers never change your tempo; only
+            your own rating does.
           </p>
           <ul class="mute small tips">
             <li>

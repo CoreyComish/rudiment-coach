@@ -5,7 +5,8 @@ import {
   patternGap,
   matchWindow,
   noteSpacing,
-  isTimeable,
+  isTricky,
+  looksOff,
   matchNote,
   newTally,
   addToTally,
@@ -29,18 +30,34 @@ test("pattern gap and match window", () => {
   assert.ok(Math.abs(matchWindow(0.125) - 0.05625) < 1e-9);
 });
 
-test("only clearly separate, plain strokes are timed", () => {
+test("flams, drags, buzzes and fast notes are flagged as tricky", () => {
   const flamTap = byId[22]; // >fR R >fL L
   const [flam, tap] = flamTap.ev;
   assert.equal(noteSpacing(flamTap, tap), 0.25);
-  assert.equal(isTimeable(flam, 0.25), false); // grace note
-  assert.equal(isTimeable(tap, 0.25), true);
-  assert.equal(isTimeable(tap, 0.08), false); // too fast to separate
-  const buzz = byId[4].ev[0];
-  assert.equal(isTimeable(buzz, 0.5), false);
+  assert.equal(isTricky(flam, 0.25), true); // grace note
+  assert.equal(isTricky(tap, 0.25), false);
+  assert.equal(isTricky(tap, 0.08), true); // too fast to separate
+  assert.equal(isTricky(byId[4].ev[0], 0.5), true); // buzz
   // sextuplet 16ths inside the single stroke four
   const ssf = byId[2];
   assert.ok(Math.abs(noteSpacing(ssf, ssf.ev[0]) - 1 / 6) < 1e-9);
+});
+
+test("matchNote takes the first hit for a buzz stroke", () => {
+  const note = { t: 2, w: 0.1, g: 0, z: true };
+  const hits = [{ t: 2.01 }, { t: 2.03 }, { t: 2.0 }];
+  assert.equal(matchNote(note, hits, 0).hit, hits[2]);
+});
+
+test("a mostly tricky block is marked rough, and odd numbers look off", () => {
+  const t = newTally();
+  for (let i = 0; i < 10; i++) addToTally(t, "R", 3, i < 6);
+  const s = summarize(t);
+  assert.equal(s.rough, true);
+  assert.match(summaryShort(s), /^mic \(rough\)/);
+  assert.equal(looksOff(s), false);
+  assert.equal(looksOff({ ...s, avg: 45 }), true);
+  assert.equal(looksOff({ ...s, heard: 50 }), true);
 });
 
 test("robust stats shrug off a stray hit", () => {
