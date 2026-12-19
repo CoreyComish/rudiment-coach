@@ -99,7 +99,7 @@ The microphone needs a secure context: `localhost` or HTTPS.
 ## Credits
 
 - Notation rendered with [abcjs](https://github.com/paulrosen/abcjs) (MIT), vendored in `vendor/`.
-- Fonts: Barlow, Barlow Condensed, Atkinson Hyperlegible and UnifrakturMaguntia, all under the
+- Fonts: Barlow, Barlow Condensed, Atkinson Hyperlegible and Big Shoulders Display, all under the
   SIL Open Font License (see [`fonts/README.md`](fonts/README.md)).
 - Rudiment names and numbering follow the Percussive Arts Society's 40 International Drum
   Rudiments.

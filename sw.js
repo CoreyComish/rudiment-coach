@@ -2,7 +2,7 @@
  * Offline support. Every request goes to the network first, so updates show up
  * straight away; if the network is missing or slow, the cached copy is used.
  */
-const CACHE = "rudiment-coach-v1";
+const CACHE = "rudiment-coach-v2";
 const FILES = [
   "./",
   "index.html",
@@ -29,7 +29,7 @@ const FILES = [
   "fonts/BarlowCondensed-500.woff2",
   "fonts/BarlowCondensed-600.woff2",
   "fonts/BarlowCondensed-700.woff2",
-  "fonts/UnifrakturMaguntia-400.woff2",
+  "fonts/BigShouldersDisplay.woff2",
 ];
 const NETWORK_TIMEOUT_MS = 3000;
 

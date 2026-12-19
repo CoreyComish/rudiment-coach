@@ -11,11 +11,26 @@
   --blue: #d3122f;
   --steel: #c4cad3;
   --soft: #2a1216;
+  --radius: 6px;
 }
-.metal {
-  font-family: UnifrakturMaguntia, "Pirata One", serif;
-  font-weight: 400;
-  letter-spacing: 0.01em;
+/* Display type: a tall, industrial grotesque. Readable at a glance, with some edge. */
+.display {
+  font-family: "Big Shoulders Display", "Barlow Condensed", sans-serif;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  line-height: 0.95;
+}
+/* Section titles get a slanted red marker. */
+h2.display::before {
+  content: "";
+  display: inline-block;
+  width: 0.32em;
+  height: 0.78em;
+  margin-right: 0.28em;
+  background: var(--red);
+  transform: skewX(-18deg);
+  vertical-align: -0.02em;
 }
 * {
   box-sizing: border-box;
@@ -57,19 +72,24 @@ input {
 button {
   min-height: 44px;
   padding: 0 16px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--panel);
   cursor: pointer;
   font-weight: 600;
 }
 button.primary {
-  background: var(--red);
-  border-color: var(--red);
+  background-image: linear-gradient(180deg, #e3203d, #b80f28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 2px 10px rgba(211, 18, 47, 0.25);
+  letter-spacing: 0.01em;
+  background-color: var(--red);
+  border-color: #e3203d;
   color: #fff;
 }
 button.primary:hover {
-  background: #ea1f3c;
+  filter: brightness(1.08);
 }
 button:focus-visible,
 select:focus-visible,
@@ -91,7 +111,7 @@ button:disabled {
 .card {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius);
   padding: 18px;
 }
 .mute {
@@ -112,7 +132,11 @@ button:disabled {
   }
 }
 header {
-  background: #000 radial-gradient(120% 140% at 15% 0%, #3a0a12 0%, #000 60%);
+  background:
+    linear-gradient(90deg, transparent 0 calc(100% - 3px), rgba(211, 18, 47, 0.045) 0) 0 0 / 6px
+      100%,
+    #000 radial-gradient(120% 140% at 15% 0%, #3a0a12 0%, #000 60%);
+  border-top: 3px solid var(--red);
   color: #fff;
   position: relative;
   margin-bottom: 14px;
@@ -123,10 +147,10 @@ header::after {
   left: 0;
   right: 0;
   top: 100%;
-  height: 14px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='14'%3E%3Cpath d='M0 0h28L21 14 14 3 7 14z' fill='%23000'/%3E%3C/svg%3E")
+  height: 10px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='10'%3E%3Cpath d='M0 0h20L15 10 10 2 5 10z' fill='%23000'/%3E%3C/svg%3E")
     repeat-x;
-  background-size: 28px 14px;
+  background-size: 20px 10px;
 }
 header .wrap {
   display: flex;
@@ -138,8 +162,9 @@ header .wrap {
   padding-bottom: 0;
 }
 header h1 {
-  font-size: 60px;
-  line-height: 1;
+  font-size: 58px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
   padding-bottom: 4px;
   background: linear-gradient(180deg, #fff 0%, #c9ced6 45%, #6f747c 52%, #e9ecf0 70%, #9aa0a8 100%);
   -webkit-background-clip: text;
@@ -159,7 +184,7 @@ nav a {
   color: #ddd;
   text-decoration: none;
   padding: 10px 16px;
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--radius) var(--radius) 0 0;
   font-weight: 600;
   min-height: 44px;
   display: flex;
@@ -168,6 +193,7 @@ nav a {
 nav a[aria-current] {
   background: var(--red);
   color: #fff;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.18);
 }
 #status {
   font-size: 14px;
@@ -207,7 +233,7 @@ main.wrap {
 .banner {
   background: var(--soft);
   border: 1px solid #5a1520;
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 12px 16px;
   margin-bottom: 16px;
 }
@@ -223,7 +249,7 @@ main.wrap {
 .blk {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius);
   padding: 14px 16px;
 }
 .blk .num {
@@ -308,7 +334,7 @@ main.wrap {
 #rPaused {
   background: var(--soft);
   border: 1px solid #5a1520;
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 10px 14px;
   font-weight: 600;
 }
@@ -392,7 +418,7 @@ main.wrap {
   background: #f4f4f2;
   color: #111;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius);
   padding: 10px 12px;
   overflow: hidden;
 }
@@ -441,7 +467,7 @@ main.wrap {
 }
 select {
   min-height: 44px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--panel);
   padding: 0 10px;
@@ -549,7 +575,7 @@ select {
 #rate textarea {
   width: 100%;
   min-height: 84px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--ink);
@@ -606,7 +632,7 @@ select {
 .field input {
   width: 100px;
   min-height: 44px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--panel);
   padding: 0 10px;
@@ -752,7 +778,7 @@ select {
 details.ru {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius);
 }
 details.ru summary {
   list-style: none;
@@ -806,7 +832,7 @@ details.ru summary .num {
   align-items: center;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   border: 1px solid var(--red);
   background: var(--red);
   color: #fff;
@@ -823,7 +849,7 @@ details.ru summary .num {
   background: var(--bg);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius);
   padding: 10px;
 }
 #restoreMsg {
@@ -838,7 +864,7 @@ details.ru summary .num {
   align-items: center;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--panel);
   font-weight: 600;
@@ -980,7 +1006,29 @@ details.ru summary .num {
 .micsum {
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius);
   padding: 10px 12px;
   font-size: 15px;
+}
+
+/* ---------- Display accents ---------- */
+#rTitle,
+#rateTitle,
+.stat .num,
+#cueLab,
+#mlVerdict {
+  font-family: "Big Shoulders Display", "Barlow Condensed", sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+#rTitle,
+#rateTitle {
+  text-transform: uppercase;
+}
+.card h3,
+.blk h3 {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 19px;
+  font-weight: 700;
 }
