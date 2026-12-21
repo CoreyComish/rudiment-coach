@@ -1160,6 +1160,61 @@ body:has(#run:not([hidden])) #v-today {
   display: grid;
   gap: 0.6em;
 }
+.guide {
+  padding: 8px 12px;
+}
+.guide:not(:has(> :not([hidden], :empty))) {
+  display: none;
+}
+#rSteps:empty {
+  display: none;
+}
+#rSteps:empty + #cue,
+#rSteps:empty + #cue[hidden] + #micLive {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.more {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #ff6b80;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+#rInfo.cut {
+  cursor: pointer;
+}
+#howAll {
+  width: min(560px, calc(100% - 28px));
+  max-height: calc(100dvh - 40px);
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--red);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+}
+#howAll::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+#howAllTitle {
+  margin: 0 0 10px;
+  font-size: 22px;
+}
+#howAllText {
+  margin: 0 0 16px;
+  font-size: 19px;
+  line-height: 1.5;
+}
+#howAllClose {
+  width: 100%;
+  min-height: 52px;
+}
 /* Steps without a pattern (stretching): the instructions take the whole screen. */
 #run.no-music .tempo-card,
 #run.no-music .notation {
@@ -1170,87 +1225,104 @@ body:has(#run:not([hidden])) #v-today {
   background: none;
   padding: 0 0 calc(10px + env(safe-area-inset-bottom));
 }
-/* Phones: sizes grow with --fit (0 to 1.5, set by fitRun in app.js) to use the whole screen. */
+#run .notation.long .stk {
+  display: none;
+}
+
+/* Phones: the header, BPM changer and sheet music are the same size in every lesson; they depend
+   only on the screen height. The text below them (--text) is sized by fitRun in app.js. */
 @media (max-width: 600px) {
   #run {
-    --fit: 0;
-    gap: calc(6px + 4px * var(--fit));
+    --text: 15px;
+    --head: 88px;
+    --bpm: 72px;
+    --round: 56px;
+    --music: 178px;
+    gap: 8px;
+  }
+  .rtop {
+    min-height: var(--head);
   }
   #rTitle {
-    font-size: calc(22px + 4px * var(--fit));
+    font-size: 24px;
+    line-height: 1;
   }
   #rPhase {
     font-size: 15px;
   }
   #rClock {
-    font-size: calc(38px + 10px * var(--fit));
+    font-size: 42px;
     line-height: 1;
   }
-  .tempo-card,
+  #rBpm {
+    font-size: var(--bpm);
+    line-height: 1;
+  }
+  .tempo {
+    gap: 20px;
+  }
+  .tempo > div {
+    min-width: calc(var(--bpm) * 1.5);
+  }
+  .tempo button {
+    width: var(--round);
+    height: var(--round);
+    min-height: 0;
+    font-size: 26px;
+  }
+  .bpmlab {
+    font-size: 15px;
+  }
   #run .notation {
-    flex: 1 0 auto;
+    height: var(--music);
+    padding: 4px 8px;
     display: flex;
     flex-direction: column;
     justify-content: center;
   }
   #rInfo {
-    flex: 0 1 auto;
-  }
-  #run.no-music #rInfo {
     flex: 1 1 0;
+    min-height: 40px;
     display: grid;
     align-items: safe center;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 8px 12px;
   }
-  #rBpm {
-    font-size: calc(44px + 52px * var(--fit));
-    line-height: 1;
-  }
-  .tempo {
-    gap: calc(12px + 12px * var(--fit));
-  }
-  .tempo button {
-    width: calc(42px + 22px * var(--fit));
-    height: calc(42px + 22px * var(--fit));
-    min-height: 0;
-    font-size: calc(24px + 6px * var(--fit));
-  }
-  .bpmlab {
-    font-size: calc(14px + 3px * var(--fit));
-  }
-  #rSteps {
-    margin-top: calc(8px * var(--fit));
+  #rHow {
+    font-size: var(--text);
+    line-height: 1.4;
   }
   #rSteps span,
   .cue-chips span {
-    padding: calc(2px + 3px * var(--fit)) calc(9px + 5px * var(--fit));
-    font-size: calc(13px + 4px * var(--fit));
-  }
-  #rSteps:empty {
-    display: none;
+    padding: 3px 9px;
+    font-size: 13px;
   }
   #cue {
-    margin-top: calc(6px + 6px * var(--fit));
-    padding-top: calc(6px + 6px * var(--fit));
+    margin-top: 8px;
+    padding-top: 8px;
   }
   .cue-now {
     align-content: start;
   }
   #cueLab {
-    font-size: calc(22px + 14px * var(--fit));
+    font-size: 26px;
   }
   #cueSub,
   #cueNext {
-    font-size: calc(14px + 4px * var(--fit));
+    font-size: 14px;
+    line-height: 1.35;
   }
   #cueNext {
     min-height: 0;
   }
   #cueEnv {
-    height: calc(38px + 46px * var(--fit));
+    height: 50px;
     margin: 4px 0 2px;
   }
   .cue-chips {
-    margin: calc(4px + 4px * var(--fit)) 0;
+    margin: 5px 0;
   }
   #micLive {
     margin-top: 6px;
@@ -1265,62 +1337,75 @@ body:has(#run:not([hidden])) #v-today {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  #run .notation {
-    padding: 4px 8px;
-  }
-  #rHow {
-    font-size: calc(15px + 5px * var(--fit));
-    line-height: 1.4;
-  }
-  #run.no-music #rHow {
-    font-size: calc(15px + 11px * var(--fit));
-  }
   #rPaused {
-    font-size: calc(14px + 3px * var(--fit));
+    font-size: 15px;
     line-height: 1.4;
-    padding: calc(4px + 6px * var(--fit)) 10px;
+    padding: 6px 10px;
   }
   #rNext {
-    font-size: calc(13px + 2px * var(--fit));
+    font-size: 14px;
   }
   #run .ctrls button {
-    min-height: calc(46px + 14px * var(--fit));
+    min-height: 54px;
+  }
+}
+@media (max-width: 600px) and (max-height: 699px) {
+  #run {
+    --bpm: 56px;
+    --round: 48px;
+    --music: 160px;
+    gap: 6px;
+  }
+  .guide {
+    padding-block: 6px;
+  }
+  #cueEnv {
+    height: 40px;
   }
 }
 
 /* Short phone screens (small iPhones, or browser toolbars showing) */
-@media (max-width: 600px) and (max-height: 620px) {
+@media (max-width: 600px) and (max-height: 619px) {
+  #run {
+    --head: 0px;
+    --bpm: 42px;
+    --round: 42px;
+    --music: 132px;
+  }
   #rBlock {
     display: none;
   }
+  #rInfo {
+    padding: 4px 10px;
+  }
+  #rClock {
+    font-size: 36px;
+  }
+  .tempo-card {
+    padding-block: 4px;
+  }
   .bpmlab {
-    display: inline-flex;
+    font-size: 13px;
+    line-height: 1.2;
   }
   #cueSub,
   #mlHands {
     display: none;
   }
+  #cueLab {
+    font-size: 22px;
+  }
+  #run .ctrls button {
+    min-height: 46px;
+  }
 }
 
-/* Crowded steps on the smallest screens: the Play button and cue label carry the message. */
-#run.tight #rStatus,
-#run.tight .cue-chips,
-#run.tight .stk,
-#run.tight #cueEnv {
+/* Crowded steps on short screens lose these one after the other; see fitRun in app.js. */
+#run.no-prompt #rStatus,
+#run.no-guide .cue-chips,
+#run.no-guide #cueSub,
+#run.no-guide #cueEnv {
   display: none;
-}
-#run.tight #rInfo {
-  min-height: 1.4em;
-}
-#run.tight .bpmlab {
-  font-size: 12px;
-  line-height: 1.2;
-}
-#run.tight .notation {
-  padding-block: 0;
-}
-#run.tight .notation svg {
-  max-height: 120px;
 }
 
 /* Mic readout on one row: verdict, hit strip, spread. */

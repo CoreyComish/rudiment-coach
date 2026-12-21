@@ -92,6 +92,9 @@
               </div>
               <button id="bp" aria-label="Faster">+</button>
             </div>
+          </div>
+          <div class="notation" id="rNote"></div>
+          <div class="card guide" id="rGuide">
             <div id="rSteps"></div>
             <div id="cue" hidden>
               <div class="cue-now"><span id="cueLab"></span><span id="cueSub"></span></div>
@@ -108,7 +111,6 @@
               <div id="mlHands" class="small"></div>
             </div>
           </div>
-          <div class="notation" id="rNote"></div>
           <div id="rInfo">
             <div id="rHow"></div>
           </div>
@@ -121,6 +123,12 @@
             ><button id="bSkip">Skip step</button>
           </div>
         </div>
+
+        <dialog id="howAll" aria-labelledby="howAllTitle">
+          <h3 id="howAllTitle"></h3>
+          <p id="howAllText"></p>
+          <button class="primary" id="howAllClose">Close</button>
+        </dialog>
 
         <div id="rate" class="card" hidden>
           <div class="num mute" id="rateBlk"></div>

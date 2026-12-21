@@ -509,50 +509,91 @@ function drawNote(el, pat, scale) {
   }
   const st = document.createElement("div");
   st.className = "stk";
-  st.style.cssText = `font-size:${scale ? Math.round(8 + 6 * scale) : 17}px;padding:2px 4px 4px`;
+  st.style.cssText = `font-size:${scale ? 14 : 17}px;padding:2px 4px 4px`;
   st.textContent =
     "Sticking: " + pat.stick + (/[lr]/.test(pat.stick) ? "   (lower case = grace note)" : "");
   el.appendChild(st);
   return lines;
 }
 
-/** True when drawn music is too wide, or so tight that the R/L letters touch or stack up. */
-function noteCrowded(el, lines) {
-  const svg = el.querySelector("svg");
-  if (!svg) return false;
-  // A few pixels too wide is fine: the CSS shrinks the drawing to the card.
-  if (+svg.getAttribute("width") > el.clientWidth - 16) return true;
-  const letters = [...svg.querySelectorAll("text")]
-    .filter((t) => /^[RL]$/.test(t.textContent.trim()))
-    .map((t) => t.getBBox());
-  const rows = new Set(letters.map((l) => Math.round(l.y)));
-  const touching = letters.some((l, i) => {
-    const next = letters[i + 1];
-    return next && next.x > l.x && next.x - (l.x + l.width) < l.width * 0.3;
-  });
-  return rows.size > lines || touching;
+/** True when the music is so tight that the R/L letters stack up in extra rows. */
+function noteCrowded(svg, lines) {
+  const rows = new Set(
+    [...svg.querySelectorAll("text")]
+      .filter((t) => /^[RL]$/.test(t.textContent.trim()))
+      .map((t) => Math.round(t.getBBox().y)),
+  );
+  return rows.size > lines;
 }
 
-// ---------- Fit the lesson to the screen ----------
+// ---------- Lesson layout ----------
 const PHONE = matchMedia("(max-width: 600px)");
-const NOTE_SCALES = [2, 1.8, 1.6, 1.4, 1.2, 1, 0.8];
-const MAX_FIT = 1.5;
-/** What to aim for, best first: comfortable text with the largest music that leaves room for it. */
-const FIT_GOALS = [
-  { fit: 0.4, minScale: 1.2 },
-  { fit: 0.15, minScale: 1.2 },
-  { fit: 0, minScale: 0.8 },
-];
+const TEXT_MIN = 15;
+const TEXT_MAX = 30;
 let fitKey = "";
 
 /**
- * Phones: makes the music and text as large as the visible screen allows, so a lesson neither
- * scrolls nor leaves an empty area. The CSS reads `--fit` (0 = smallest sizes, 1.5 = largest).
- * Every cue of the step is measured, so nothing moves or resizes while you play.
+ * Draws a lesson's music. On phones the card and the notes are the same size in every lesson
+ * (set by the screen height); only the few patterns too long for the card are drawn smaller.
+ */
+function drawLessonNote(pat) {
+  const el = $("rNote");
+  if (!PHONE.matches || !pat) {
+    drawNote(el, pat);
+    return;
+  }
+  el.classList.remove("long");
+  const usual = innerHeight >= 700 ? 1.1 : innerHeight >= 620 ? 1 : 0.85;
+  /** Draws at `scale`, shrunk by the CSS if that is still too big (abcjs clips scales under 1). */
+  const draw = (scale) => {
+    const lines = drawNote(el, pat, scale),
+      svg = el.querySelector("svg");
+    if (!svg) return usual;
+    const box = getComputedStyle(el),
+      width = el.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight),
+      height =
+        el.clientHeight -
+        parseFloat(box.paddingTop) -
+        parseFloat(box.paddingBottom) -
+        el.querySelector(".stk").offsetHeight,
+      w = +svg.getAttribute("width"),
+      h = +svg.getAttribute("height"),
+      shrink = Math.min(1, usual / scale, width / w, height / h);
+    if (!svg.hasAttribute("viewBox")) svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.style.width = w * shrink + "px";
+    svg.style.height = "auto";
+    return noteCrowded(svg, lines) ? 0 : scale * shrink;
+  };
+  const scale = Math.max(1, usual);
+  let size = draw(scale);
+  // The sticking line repeats the letters under the notes, so a long pattern can use its room.
+  // Patterns with grace notes keep it: those letters aren't in the music.
+  el.classList.toggle("long", size < usual * 0.95 && !/[lr]/.test(pat.stick));
+  if (el.classList.contains("long")) size = draw(scale);
+  // A long pattern may take fewer lines, and so end up bigger, when drawn at scale 1.
+  if (size < usual * 0.95 && scale > 1 && draw(1) <= size) draw(scale);
+}
+
+/** Shows the instructions, cut to `length` characters with a "tap for more" link if needed. */
+function showHow(text, length = text.length) {
+  const cut = length < text.length;
+  $("rInfo").classList.toggle("cut", cut);
+  if (!cut) {
+    $("rHow").textContent = text;
+    return;
+  }
+  const start = text.slice(0, length).replace(/\s+\S*$/, "");
+  $("rHow").innerHTML =
+    `${esc(start)}… <button type="button" class="more" aria-haspopup="dialog">tap for more</button>`;
+}
+
+/**
+ * Phones: sizes the text under the music (`--text`, in px) to fill the space that is left. If it
+ * would drop below TEXT_MIN, it is cut short with "tap for more" instead. Every cue of the step
+ * is measured, so nothing moves or resizes while you play.
  */
 function fitRun() {
   const run = $("run"),
-    note = $("rNote"),
     info = $("rInfo");
   if (!S || run.hidden) return;
   const p = cur();
@@ -566,35 +607,16 @@ function fitRun() {
   ].join();
   if (key === fitKey) return;
   const cues = p.segs ? p.segs.list : [],
-    cueNow = document.querySelector(".cue-now");
-  const setMin = (note_, now, next) => {
-    note.style.minHeight = note_;
-    cueNow.style.minHeight = now;
-    $("cueNext").style.minHeight = next;
-  };
-  setMin("", "", "");
-  run.classList.remove("tight");
-  S.noteScale = undefined;
+    cueNow = document.querySelector(".cue-now"),
+    cueNext = $("cueNext"),
+    isList = Array.isArray(p.how);
+  cueNow.style.minHeight = cueNext.style.minHeight = "";
+  run.classList.remove("no-prompt", "no-guide");
+  run.style.removeProperty("--text");
+  if (!isList) showHow(S.how);
+  drawLessonNote(S.curPat);
 
   if (PHONE.matches) {
-    const pats = [...new Set([p.pat, ...cues.map((c) => c.pat)])].filter(Boolean);
-    const noteSizes = new Map();
-    const measureNote = (scale) => {
-      if (!noteSizes.has(scale)) {
-        let height = 0,
-          crowded = false;
-        note.style.minHeight = "";
-        for (const pat of pats) {
-          const lines = drawNote(note, pat, scale);
-          note.style.flexGrow = 0;
-          height = Math.max(height, note.offsetHeight);
-          note.style.flexGrow = "";
-          crowded = crowded || noteCrowded(note, lines);
-        }
-        noteSizes.set(scale, { height, crowded });
-      }
-      return noteSizes.get(scale);
-    };
     const tallest = (el, texts) =>
       Math.max(
         0,
@@ -603,55 +625,52 @@ function fitRun() {
           return el.offsetHeight;
         }),
       ) + "px";
-    const fits = (fit, noteHeight) => {
-      run.style.setProperty("--fit", fit);
-      setMin("", "", "");
-      setMin(
-        noteHeight + "px",
-        tallest(
-          cueNow,
-          cues.map(
-            (c) => `<span id="cueLab">${esc(c.lab)}</span><span id="cueSub">${esc(c.sub)}</span>`,
-          ),
-        ),
-        tallest(
-          $("cueNext"),
-          cues.map((c) => nextCueText(c, 16)),
+    const reserveCueRoom = () => {
+      cueNow.style.minHeight = cueNext.style.minHeight = "";
+      cueNow.style.minHeight = tallest(
+        cueNow,
+        cues.map(
+          (c) => `<span id="cueLab">${esc(c.lab)}</span><span id="cueSub">${esc(c.sub)}</span>`,
         ),
       );
-      return info.scrollHeight <= info.clientHeight + 1 && run.scrollHeight <= run.clientHeight;
+      cueNext.style.minHeight = tallest(
+        cueNext,
+        cues.map((c) => nextCueText(c, 16)),
+      );
     };
-    let low = 0,
-      scale;
-    for (const goal of FIT_GOALS) {
-      low = goal.fit;
-      scale = NOTE_SCALES.find((s) => {
-        if (s < goal.minScale) return false;
-        const m = measureNote(s);
-        return (!m.crowded || s <= 1) && fits(low, m.height);
-      });
-      if (scale) break;
+    reserveCueRoom();
+    const fits = () =>
+      info.scrollHeight <= info.clientHeight && run.scrollHeight <= run.clientHeight;
+    const fitsAt = (px) => {
+      run.style.setProperty("--text", px + "px");
+      return fits();
+    };
+    // Short screens with a crowded step: drop extras until two lines of instructions fit.
+    const cramped = () => {
+      const pad = getComputedStyle(info);
+      const room = info.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom);
+      return !fitsAt(TEXT_MIN) && (room < TEXT_MIN * 2.8 || run.scrollHeight > run.clientHeight);
+    };
+    if (cramped()) run.classList.add("no-prompt");
+    if (cramped()) {
+      run.classList.add("no-guide");
+      reserveCueRoom();
     }
-    // If even the smallest sizes are too tall, only the instructions scroll.
-    scale ||= measureNote(0.8).height < measureNote(1).height ? 0.8 : 1;
-    const { height } = measureNote(scale);
-    let high = MAX_FIT;
-    if (fits(high, height)) low = high;
-    for (let i = 0; i < 6 && low < high; i++) {
-      const mid = (low + high) / 2;
-      if (fits(mid, height)) low = mid;
-      else high = mid;
+    let size = TEXT_MAX;
+    while (size > TEXT_MIN && !fitsAt(size)) size -= 0.5;
+    if (!fitsAt(size) && !isList) {
+      let low = 0,
+        high = S.how.length;
+      while (high - low > 1) {
+        const mid = (low + high) >> 1;
+        showHow(S.how, mid);
+        if (fits()) low = mid;
+        else high = mid;
+      }
+      showHow(S.how, low);
     }
-    fits(low, height);
-    // Smallest phones with a crowded step: drop the extras so the buttons stay on screen.
-    if (run.scrollHeight > run.clientHeight) {
-      run.classList.add("tight");
-      note.style.minHeight = "";
-    }
-    S.noteScale = scale;
   }
 
-  drawNote(note, S.curPat, S.noteScale);
   info.scrollTop = 0;
   if (p.segs) {
     S.cueKey = S.cueNx = S.envFor = null;
@@ -659,6 +678,16 @@ function fitRun() {
   }
   fitKey = key;
 }
+$("rInfo").addEventListener("click", () => {
+  if (!$("rInfo").classList.contains("cut")) return;
+  $("howAllTitle").textContent = $("rTitle").textContent + " · " + cur().name;
+  $("howAllText").textContent = S.how;
+  $("howAll").showModal();
+});
+$("howAllClose").onclick = () => $("howAll").close();
+$("howAll").addEventListener("click", (e) => {
+  if (e.target === $("howAll")) $("howAll").close(); // a tap outside the text
+});
 new ResizeObserver(fitRun).observe($("run"));
 ["runOpts", "micLive"].forEach((id) => new ResizeObserver(fitRun).observe($(id)));
 // Text measured before its font arrived has the wrong size.
@@ -743,7 +772,7 @@ function drawCue(p, pb) {
       ).join("");
     if (s.pat && S.curPat !== s.pat) {
       S.curPat = s.pat;
-      drawNote($("rNote"), s.pat, S.noteScale);
+      drawLessonNote(s.pat);
     }
   }
   if (sg.dyn) $("cueLab").style.color = segLv(a) > 0.62 ? "#ff4a63" : "var(--steel)";
@@ -966,12 +995,12 @@ function enterPhase() {
     (blk.kind === "rud" ? blk.role + " · " : "") + "Block " + (S.bi + 1) + " of " + S.plan.length;
   $("rTitle").textContent = blk.title;
   $("rPhase").textContent = p.name + " · " + mmss(p.secs);
+  $("howAll").close();
+  S.how =
+    p.how +
+    (blk.kind === "rud" && S.pi === 0 ? " " + (TIP_ID[blk.id] || TIP[byId[blk.id].fam]) : "");
   if (Array.isArray(p.how))
     $("rHow").innerHTML = `<ol>${p.how.map((step) => `<li>${esc(step)}</li>`).join("")}</ol>`;
-  else
-    $("rHow").textContent =
-      p.how +
-      (blk.kind === "rud" && S.pi === 0 ? " " + (TIP_ID[blk.id] || TIP[byId[blk.id].fam]) : "");
   $("rSteps").innerHTML = p.steps
     ? p.steps
         .map(
