@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RUD, ORDER, byId, parse } from "../js/rudiments.js";
+import { RUD, ORDER, byId, parse, handPart } from "../js/rudiments.js";
 
 test("all 40 rudiments are defined and in the learning order once", () => {
   assert.equal(RUD.length, 40);
@@ -48,4 +48,14 @@ test("parser reads accents, flams, drags, rests and tuplets", () => {
 
 test("parser rejects unknown tokens", () => {
   assert.throws(() => parse("R X L", 16), /bad token X/);
+});
+
+test("one-hand parts include the grace notes played for the other hand", () => {
+  assert.deepEqual(handPart(byId[20], "R"), { graces: 1, alternates: true }); // flam
+  assert.deepEqual(handPart(byId[31], "L"), { graces: 2, alternates: true }); // drag
+  assert.deepEqual(handPart(byId[21], "R"), { graces: 1, alternates: false }); // flam accent
+  assert.deepEqual(handPart(byId[16], "R"), { graces: 0, alternates: false }); // paradiddle
+  // Swiss Army triplet: every flam is on the right, so only the left plays grace notes.
+  assert.deepEqual(handPart(byId[28], "R"), { graces: 0, alternates: false });
+  assert.deepEqual(handPart(byId[28], "L"), { graces: 1, alternates: false });
 });
