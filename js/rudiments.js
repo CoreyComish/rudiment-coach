@@ -212,6 +212,19 @@ RUD.forEach((r) => {
   o.hasAcc = o.src.includes(">");
   if (!o.hasAcc) o.accv = accVariant(o);
 });
+/**
+ * What one hand plays when a pattern is practiced hands separately. Grace notes are written on
+ * the main note they lead into, but the opposite hand plays them.
+ * @returns {{graces:number, alternates:boolean}} graces: grace notes this hand plays before each of
+ * the other hand's flams or drags (0 = none); alternates: its part is strictly main note, grace
+ * note(s), main note, grace note(s), as in the plain flam and drag
+ */
+function handPart(o, hand) {
+  const graces = Math.max(0, ...o.ev.filter((e) => e.h !== hand).map((e) => e.g));
+  const alternates =
+    graces > 0 && o.ev.every((e, i) => e.g && e.h !== o.ev[(i + 1) % o.ev.length].h);
+  return { graces, alternates };
+}
 const WARM = {
   eight: {
     name: "Eight on a hand",
@@ -224,4 +237,4 @@ const WARM = {
   quarters: { name: "Soft quarter notes", ...parse("R4 L4 R4 L4", 16) },
 };
 
-export { RUD, FAM, TIP, TIP_ID, ORDER, byId, parse, swapRL, WARM };
+export { RUD, FAM, TIP, TIP_ID, ORDER, byId, parse, swapRL, handPart, WARM };
