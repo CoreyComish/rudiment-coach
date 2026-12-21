@@ -6,7 +6,7 @@
  * Rudiments views. Audio, mic timing and backups live in their own modules.
  */
 
-import { RUD, FAM, TIP, TIP_ID, ORDER, byId, WARM } from "./rudiments.js";
+import { RUD, FAM, TIP, TIP_ID, ORDER, byId, handPart, WARM } from "./rudiments.js";
 import { $, esc, dstr, today, pdate, daysBetween, fmtDate, mmss, clampB } from "./util.js";
 import { A, ctxOn, mStart, mStop, mBpm, bAt, segAt, segLv, gapOff, chime } from "./audio.js";
 import {
@@ -93,6 +93,42 @@ function practiceMinutes() {
   const m = Number(ST.dailyMinutes);
   return m >= 10 && m <= 60 ? Math.round(m / 5) * 5 : 30;
 }
+/** What to play in the one-hand bars, including the grace notes that hand plays for the other one. */
+function oneHandCue(pat, hand) {
+  const other = hand === "R" ? "L" : "R";
+  const { graces, alternates } = handPart(pat, hand);
+  if (!graces) return `Play just the ${hand} notes.`;
+  const soft = graces === 1 ? "a soft, low grace note" : "two soft, low grace notes";
+  if (alternates) return `High on each ${hand}, then ${soft} just before each ${other}.`;
+  const kind = pat.fam === "Flam" ? "flam" : "drag";
+  return `Play the ${hand} notes, plus ${soft} just before each ${other} ${kind}.`;
+}
+/** The hands-separately step's instructions. `plan` says how long each hand plays alone. */
+function handsSeparatelyHow(pat, plan) {
+  const right = handPart(pat, "R"),
+    left = handPart(pat, "L"),
+    graces = Math.max(right.graces, left.graces);
+  if (!graces)
+    return (
+      plan +
+      " If each hand is clean on its own, the whole rudiment comes together much faster. Big, accurate motions; get accents exactly in place before you think about speed."
+    );
+  const kind = pat.fam === "Flam" ? "flam" : "drag",
+    notes = graces === 1 ? "grace note" : "grace notes",
+    notYet = `One hand alone won't sound like a ${kind} yet.`;
+  if (right.alternates)
+    return (
+      `Each hand alone goes ${graces === 1 ? "high, low, high, low" : "high, low-low, high, low-low"}: its own main note, then the soft ${notes} for the other hand's ${kind}. ` +
+      `Stop the stick low after the main note; lift it after the ${notes}. ${notYet} ${plan}`
+    );
+  const [who, whose] =
+    right.graces && left.graces
+      ? ["Each hand", "the other hand's"]
+      : left.graces
+        ? ["The left hand", "the right hand's"]
+        : ["The right hand", "the left hand's"];
+  return `${who} plays its own notes plus the soft ${notes} for ${whose} ${kind}s. ${notYet} ${plan}`;
+}
 function makePlan() {
   const minutes = practiceMinutes();
   // Shorter sessions keep the focus rudiment and drop review blocks first.
@@ -168,23 +204,34 @@ function makePlan() {
   });
   const ladder = (b, steps) => steps.map((s) => clampB(b + s));
   const Pm = (id) => byId[id].mir;
+  const f = focus,
+    fb = B(f),
+    fl = ladder(fb, [-8, -4, 0, 4]);
   const HANDS = {
     repeat: false,
     list: [
       {
         n: 16,
         lab: `${first === "R" ? "Right" : "Left"} hand only`,
-        sub: `Play just the ${first} notes. The click keeps your place.`,
+        sub: oneHandCue(P(f), first) + " The click keeps your place.",
       },
       {
         n: weak ? 32 : 16,
         lab: `${second === "R" ? "Right" : "Left"} hand only`,
-        sub:
-          `Now just the ${second} notes` +
-          (weak ? ", for twice as long (it's your weaker hand)" : "") +
-          `. Aim for the same sound as the ${handName(first)}.`,
+        sub: handPart(P(f), second).graces
+          ? oneHandCue(P(f), second) + ` Aim for the same sound as the ${handName(first)}.`
+          : `Now just the ${second} notes` +
+            (weak ? ", for twice as long (it's your weaker hand)" : "") +
+            `. Aim for the same sound as the ${handName(first)}.`,
       },
-      { n: 0, lab: "Both hands", sub: "Put it together and say the sticking out loud." },
+      {
+        n: 0,
+        lab: "Both hands",
+        sub:
+          P(f).fam === "Flam"
+            ? "Now they're real flams: listen for one thick note, not two separate hits or a flat pop."
+            : "Put it together and say the sticking out loud.",
+      },
     ],
   };
   const DYN = {
@@ -223,9 +270,6 @@ function makePlan() {
       },
     ],
   };
-  const f = focus,
-    fb = B(f),
-    fl = ladder(fb, [-8, -4, 0, 4]);
   const isNew = ST.r[f].n === 0 && ST.unlocked > 3;
   blocks.push({
     kind: "rud",
@@ -242,9 +286,12 @@ function makePlan() {
         segs: HANDS,
         how:
           (isNew ? "New one! " : "") +
-          `4 bars ${handName(first)} hand alone, ${weak ? 8 : 4} bars ${handName(second)} hand alone` +
-          (weak ? " (your weaker hand gets twice as long)" : "") +
-          ", then both hands. If each hand is clean on its own, the whole rudiment comes together much faster. Big, accurate motions; get grace notes and accents exactly in place before you think about speed.",
+          handsSeparatelyHow(
+            P(f),
+            `4 bars ${handName(first)} hand alone, ${weak ? 8 : 4} bars ${handName(second)} hand alone` +
+              (weak ? " (your weaker hand gets twice as long)" : "") +
+              ", then both hands.",
+          ),
       },
       ...fl.map((b, i) => ({
         name: "Tempo ladder",
