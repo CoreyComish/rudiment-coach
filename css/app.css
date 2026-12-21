@@ -1141,65 +1141,116 @@ body:has(#run:not([hidden])) #v-today {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-#rInfo #rPaused {
-  margin-bottom: 6px;
+/* One slot: the prompt while paused, what's coming up while playing. Nothing moves on Play. */
+#rStatus {
+  display: grid;
+  align-items: center;
 }
-#rHow {
-  margin: 0 0 6px;
+#rStatus > * {
+  grid-area: 1 / 1;
+  text-wrap: balance;
+}
+#run.paused #rNext,
+#run:not(.paused) #rPaused {
+  visibility: hidden;
+}
+#rHow ol {
+  margin: 0;
+  padding-left: 1.4em;
+  display: grid;
+  gap: 0.6em;
+}
+/* Steps without a pattern (stretching): the instructions take the whole screen. */
+#run.no-music .tempo-card,
+#run.no-music .notation {
+  display: none;
 }
 #run .ctrls {
   position: static;
   background: none;
   padding: 0 0 calc(10px + env(safe-area-inset-bottom));
 }
+/* Phones: sizes grow with --fit (0 to 1.5, set by fitRun in app.js) to use the whole screen. */
 @media (max-width: 600px) {
+  #run {
+    --fit: 0;
+    gap: calc(6px + 4px * var(--fit));
+  }
   #rTitle {
-    font-size: 24px;
+    font-size: calc(22px + 4px * var(--fit));
   }
   #rPhase {
     font-size: 15px;
   }
   #rClock {
-    font-size: 42px;
+    font-size: calc(38px + 10px * var(--fit));
     line-height: 1;
+  }
+  .tempo-card,
+  #run .notation {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  #rInfo {
+    flex: 0 1 auto;
+  }
+  #run.no-music #rInfo {
+    flex: 1 1 0;
+    display: grid;
+    align-items: safe center;
   }
   #rBpm {
-    font-size: 52px;
+    font-size: calc(44px + 52px * var(--fit));
     line-height: 1;
   }
+  .tempo {
+    gap: calc(12px + 12px * var(--fit));
+  }
   .tempo button {
-    width: 46px;
-    height: 46px;
-    font-size: 24px;
+    width: calc(42px + 22px * var(--fit));
+    height: calc(42px + 22px * var(--fit));
+    min-height: 0;
+    font-size: calc(24px + 6px * var(--fit));
   }
   .bpmlab {
-    font-size: 14px;
+    font-size: calc(14px + 3px * var(--fit));
+  }
+  #rSteps {
+    margin-top: calc(8px * var(--fit));
   }
   #rSteps span,
   .cue-chips span {
-    padding: 2px 10px;
-    font-size: 13px;
+    padding: calc(2px + 3px * var(--fit)) calc(9px + 5px * var(--fit));
+    font-size: calc(13px + 4px * var(--fit));
   }
   #rSteps:empty {
     display: none;
   }
   #cue {
-    margin-top: 6px;
-    padding-top: 6px;
+    margin-top: calc(6px + 6px * var(--fit));
+    padding-top: calc(6px + 6px * var(--fit));
+  }
+  .cue-now {
+    align-content: start;
   }
   #cueLab {
-    font-size: 24px;
+    font-size: calc(22px + 14px * var(--fit));
   }
   #cueSub,
   #cueNext {
-    font-size: 14px;
+    font-size: calc(14px + 4px * var(--fit));
+  }
+  #cueNext {
+    min-height: 0;
   }
   #cueEnv {
-    height: 44px;
+    height: calc(38px + 46px * var(--fit));
     margin: 4px 0 2px;
   }
   .cue-chips {
-    margin: 4px 0 2px;
+    margin: calc(4px + 4px * var(--fit)) 0;
   }
   #micLive {
     margin-top: 6px;
@@ -1208,35 +1259,32 @@ body:has(#run:not([hidden])) #v-today {
   #mlVerdict {
     font-size: 22px;
   }
-  #mlStrip {
-    height: 34px;
-    margin: 2px 0 0;
-  }
   #mlHands {
     font-size: 13px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .ml-top {
-    flex-wrap: nowrap;
-  }
-  .notation {
+  #run .notation {
     padding: 4px 8px;
   }
-  #rHow,
-  #rPaused {
-    font-size: 15px;
+  #rHow {
+    font-size: calc(15px + 5px * var(--fit));
     line-height: 1.4;
   }
+  #run.no-music #rHow {
+    font-size: calc(15px + 11px * var(--fit));
+  }
   #rPaused {
-    padding: 6px 10px;
+    font-size: calc(14px + 3px * var(--fit));
+    line-height: 1.4;
+    padding: calc(4px + 6px * var(--fit)) 10px;
   }
   #rNext {
-    font-size: 13px;
+    font-size: calc(13px + 2px * var(--fit));
   }
   #run .ctrls button {
-    min-height: 52px;
+    min-height: calc(46px + 14px * var(--fit));
   }
 }
 
@@ -1245,49 +1293,34 @@ body:has(#run:not([hidden])) #v-today {
   #rBlock {
     display: none;
   }
-  #rTitle {
-    font-size: 21px;
-  }
-  #rClock {
-    font-size: 36px;
-  }
-  .tempo {
-    gap: 10px;
-  }
-  #rBpm {
-    font-size: 42px;
-  }
-  .tempo button {
-    width: 40px;
-    height: 40px;
-    min-height: 40px;
-  }
   .bpmlab {
     display: inline-flex;
-  }
-  #run .ctrls button {
-    min-height: 46px;
-  }
-  #rNext {
-    display: none;
-  }
-  #cueEnv {
-    height: 34px;
-  }
-  #mlStrip {
-    height: 26px;
   }
   #cueSub,
   #mlHands {
     display: none;
   }
-  #run .notation .stk {
-    font-size: 13px !important;
-    padding-top: 0 !important;
-  }
-  #rPaused {
-    padding: 4px 8px;
-  }
+}
+
+/* Crowded steps on the smallest screens: the Play button and cue label carry the message. */
+#run.tight #rStatus,
+#run.tight .cue-chips,
+#run.tight .stk,
+#run.tight #cueEnv {
+  display: none;
+}
+#run.tight #rInfo {
+  min-height: 1.4em;
+}
+#run.tight .bpmlab {
+  font-size: 12px;
+  line-height: 1.2;
+}
+#run.tight .notation {
+  padding-block: 0;
+}
+#run.tight .notation svg {
+  max-height: 120px;
 }
 
 /* Mic readout on one row: verdict, hit strip, spread. */
@@ -1338,5 +1371,39 @@ body:has(#run:not([hidden])) #v-today {
   #rateTitle {
     font-size: 24px;
     margin: 2px 0 8px;
+  }
+}
+
+/* Phones: the rating card fills the screen; the notes box takes the spare room. */
+@media (max-width: 600px) {
+  body.running:has(#rate:not([hidden])) main.wrap {
+    padding-top: calc(10px + env(safe-area-inset-top));
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+  body.running #rate:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .rate-notes {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  #rate .rate-notes textarea {
+    flex: 1;
+    resize: none;
+  }
+  #rateGo {
+    min-height: 56px;
+    font-size: 20px;
+  }
+}
+@media (max-width: 600px) and (min-height: 700px) {
+  .rbtns button {
+    min-height: 120px;
+  }
+  .rbtns b {
+    font-size: 40px;
   }
 }

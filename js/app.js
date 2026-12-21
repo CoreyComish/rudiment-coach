@@ -390,7 +390,12 @@ function makePlan() {
         secs: 90,
         bpm: 0,
         pat: null,
-        how: "Arm straight out, palm up: gently pull your fingers back for 20 seconds. Then palm down: pull them toward you for 20 seconds. Do both arms, then shake your hands out. No click for this one.",
+        how: [
+          "Arm straight out, palm up. Gently pull your fingers back for 20 seconds.",
+          "Turn the palm down. Pull your fingers toward you for 20 seconds.",
+          "Do the same with the other arm.",
+          "Shake your hands out. No click for this one.",
+        ],
       },
     ],
   });
@@ -423,43 +428,197 @@ function fitToTime(blocks, minutes) {
 }
 
 // ---------- Notation ----------
-function drawNote(el, pat) {
+/**
+ * Draws a pattern into `el`. `scale` overrides the default note size.
+ * Returns how many lines of music it took (0 if it was written as text).
+ */
+function drawNote(el, pat, scale) {
   el.innerHTML = "";
-  if (!pat) {
-    el.innerHTML = '<p class="mute" style="margin:8px 0">No pattern for this step.</p>';
-    return;
-  }
+  if (!pat) return 0;
   if (!window.ABCJS) {
     el.innerHTML = `<p class="stk" style="font-size:20px;margin:8px 0">${esc(pat.stick)}</p>`;
-    return;
+    return 0;
   }
+  let lines;
   const w = el.clientWidth || 600,
-    // Phones: smaller notation on short screens, so a lesson fits without scrolling.
-    sc = w >= 520 ? 1.5 : innerHeight < 620 ? 0.8 : innerHeight < 720 ? 0.9 : 1.0;
+    sc = scale || (w >= 520 ? 1.5 : 1);
   const box = document.createElement("div");
   el.appendChild(box);
   try {
-    ABCJS.renderAbc(box, pat.abc, {
+    const [tune] = ABCJS.renderAbc(box, pat.abc, {
       scale: sc,
       foregroundColor: "#111",
       paddingtop: 4,
       paddingbottom: 14,
       paddingleft: 0,
       paddingright: 0,
-      staffwidth: Math.max(260, (w - 28) / sc),
+      staffwidth: Math.max(260, w - 28),
       wrap: { minSpacing: 1.6, maxSpacing: 2.6, preferredMeasuresPerLine: 4 },
     });
+    lines = tune.lines.length;
   } catch {
     el.innerHTML = `<p class="stk" style="font-size:20px">${esc(pat.stick)}</p>`;
-    return;
+    return 0;
   }
   const st = document.createElement("div");
   st.className = "stk";
-  st.style.cssText = "font-size:17px;padding:2px 4px 4px";
+  st.style.cssText = `font-size:${scale ? Math.round(8 + 6 * scale) : 17}px;padding:2px 4px 4px`;
   st.textContent =
     "Sticking: " + pat.stick + (/[lr]/.test(pat.stick) ? "   (lower case = grace note)" : "");
   el.appendChild(st);
+  return lines;
 }
+
+/** True when drawn music is too wide, or so tight that the R/L letters touch or stack up. */
+function noteCrowded(el, lines) {
+  const svg = el.querySelector("svg");
+  if (!svg) return false;
+  // A few pixels too wide is fine: the CSS shrinks the drawing to the card.
+  if (+svg.getAttribute("width") > el.clientWidth - 16) return true;
+  const letters = [...svg.querySelectorAll("text")]
+    .filter((t) => /^[RL]$/.test(t.textContent.trim()))
+    .map((t) => t.getBBox());
+  const rows = new Set(letters.map((l) => Math.round(l.y)));
+  const touching = letters.some((l, i) => {
+    const next = letters[i + 1];
+    return next && next.x > l.x && next.x - (l.x + l.width) < l.width * 0.3;
+  });
+  return rows.size > lines || touching;
+}
+
+// ---------- Fit the lesson to the screen ----------
+const PHONE = matchMedia("(max-width: 600px)");
+const NOTE_SCALES = [2, 1.8, 1.6, 1.4, 1.2, 1, 0.8];
+const MAX_FIT = 1.5;
+/** What to aim for, best first: comfortable text with the largest music that leaves room for it. */
+const FIT_GOALS = [
+  { fit: 0.4, minScale: 1.2 },
+  { fit: 0.15, minScale: 1.2 },
+  { fit: 0, minScale: 0.8 },
+];
+let fitKey = "";
+
+/**
+ * Phones: makes the music and text as large as the visible screen allows, so a lesson neither
+ * scrolls nor leaves an empty area. The CSS reads `--fit` (0 = smallest sizes, 1.5 = largest).
+ * Every cue of the step is measured, so nothing moves or resizes while you play.
+ */
+function fitRun() {
+  const run = $("run"),
+    note = $("rNote"),
+    info = $("rInfo");
+  if (!S || run.hidden) return;
+  const p = cur();
+  const key = [
+    S.bi,
+    S.pi,
+    run.clientWidth,
+    run.clientHeight,
+    $("runOpts").offsetHeight > 0,
+    $("micLive").offsetHeight > 0,
+  ].join();
+  if (key === fitKey) return;
+  const cues = p.segs ? p.segs.list : [],
+    cueNow = document.querySelector(".cue-now");
+  const setMin = (note_, now, next) => {
+    note.style.minHeight = note_;
+    cueNow.style.minHeight = now;
+    $("cueNext").style.minHeight = next;
+  };
+  setMin("", "", "");
+  run.classList.remove("tight");
+  S.noteScale = undefined;
+
+  if (PHONE.matches) {
+    const pats = [...new Set([p.pat, ...cues.map((c) => c.pat)])].filter(Boolean);
+    const noteSizes = new Map();
+    const measureNote = (scale) => {
+      if (!noteSizes.has(scale)) {
+        let height = 0,
+          crowded = false;
+        note.style.minHeight = "";
+        for (const pat of pats) {
+          const lines = drawNote(note, pat, scale);
+          note.style.flexGrow = 0;
+          height = Math.max(height, note.offsetHeight);
+          note.style.flexGrow = "";
+          crowded = crowded || noteCrowded(note, lines);
+        }
+        noteSizes.set(scale, { height, crowded });
+      }
+      return noteSizes.get(scale);
+    };
+    const tallest = (el, texts) =>
+      Math.max(
+        0,
+        ...texts.map((html) => {
+          el.innerHTML = html;
+          return el.offsetHeight;
+        }),
+      ) + "px";
+    const fits = (fit, noteHeight) => {
+      run.style.setProperty("--fit", fit);
+      setMin("", "", "");
+      setMin(
+        noteHeight + "px",
+        tallest(
+          cueNow,
+          cues.map(
+            (c) => `<span id="cueLab">${esc(c.lab)}</span><span id="cueSub">${esc(c.sub)}</span>`,
+          ),
+        ),
+        tallest(
+          $("cueNext"),
+          cues.map((c) => nextCueText(c, 16)),
+        ),
+      );
+      return info.scrollHeight <= info.clientHeight + 1 && run.scrollHeight <= run.clientHeight;
+    };
+    let low = 0,
+      scale;
+    for (const goal of FIT_GOALS) {
+      low = goal.fit;
+      scale = NOTE_SCALES.find((s) => {
+        if (s < goal.minScale) return false;
+        const m = measureNote(s);
+        return (!m.crowded || s <= 1) && fits(low, m.height);
+      });
+      if (scale) break;
+    }
+    // If even the smallest sizes are too tall, only the instructions scroll.
+    scale ||= measureNote(0.8).height < measureNote(1).height ? 0.8 : 1;
+    const { height } = measureNote(scale);
+    let high = MAX_FIT;
+    if (fits(high, height)) low = high;
+    for (let i = 0; i < 6 && low < high; i++) {
+      const mid = (low + high) / 2;
+      if (fits(mid, height)) low = mid;
+      else high = mid;
+    }
+    fits(low, height);
+    // Smallest phones with a crowded step: drop the extras so the buttons stay on screen.
+    if (run.scrollHeight > run.clientHeight) {
+      run.classList.add("tight");
+      note.style.minHeight = "";
+    }
+    S.noteScale = scale;
+  }
+
+  drawNote(note, S.curPat, S.noteScale);
+  info.scrollTop = 0;
+  if (p.segs) {
+    S.cueKey = S.cueNx = S.envFor = null;
+    drawCue(p, S.pb || 0);
+  }
+  fitKey = key;
+}
+new ResizeObserver(fitRun).observe($("run"));
+["runOpts", "micLive"].forEach((id) => new ResizeObserver(fitRun).observe($(id)));
+// Text measured before its font arrived has the wrong size.
+document.fonts.addEventListener("loadingdone", () => {
+  fitKey = "";
+  fitRun();
+});
 
 function pulseLoop() {
   requestAnimationFrame(pulseLoop);
@@ -499,7 +658,7 @@ function uiBeat(b, rel) {
 function drawEnv(sg) {
   const svg = $("cueEnv"),
     W = svg.clientWidth || 320,
-    H = 64,
+    H = svg.clientHeight || 64,
     T = sg.list.reduce((a, s) => a + s.n, 0),
     y = (l) => H - 4 - l * (H - 22);
   let x = 0,
@@ -519,6 +678,8 @@ function drawEnv(sg) {
   svg.dataset.w = W;
   svg.innerHTML = `<polygon points="${pts.join(" ")}" fill="#5a1520" stroke="#d3122f" stroke-width="2"/>${lab}<line id="cueHead" x1="0" x2="0" y1="14" y2="${H - 1}" stroke="#fff" stroke-width="3"/>`;
 }
+const nextCueText = (cue, beats) =>
+  `Next: <b>${esc(cue.lab)}</b> in ${beats} beat${beats > 1 ? "s" : ""}`;
 function drawCue(p, pb) {
   const sg = p.segs,
     a = segAt(sg, pb),
@@ -535,7 +696,7 @@ function drawCue(p, pb) {
       ).join("");
     if (s.pat && S.curPat !== s.pat) {
       S.curPat = s.pat;
-      drawNote($("rNote"), s.pat);
+      drawNote($("rNote"), s.pat, S.noteScale);
     }
   }
   if (sg.dyn) $("cueLab").style.color = segLv(a) > 0.62 ? "#ff4a63" : "var(--steel)";
@@ -543,7 +704,7 @@ function drawCue(p, pb) {
   if (a.left !== Infinity && (sg.repeat || a.i < L.length - 1)) {
     const n = Math.max(1, Math.ceil(a.left - 1e-6)),
       q = L[(a.i + 1) % L.length];
-    nx = `Next: <b>${esc(q.lab)}</b> in ${n} beat${n > 1 ? "s" : ""}`;
+    nx = nextCueText(q, n);
     $("cueNext").classList.toggle("soon", n <= 4);
   }
   if (S.cueNx !== nx) {
@@ -674,13 +835,17 @@ function savedRun() {
     return null;
   }
 }
+function pausedText(p) {
+  if (S.left >= p.secs - 0.05)
+    return p.bpm ? "Ready? Tap Play for a 4-beat count-in." : "Ready? Tap Play to start the timer.";
+  return p.bpm ? "Paused. Tap Play for a 4-beat count-in." : "Paused. Tap Play when you're ready.";
+}
 function setPaused(p) {
   if (!S) return;
   S.running = !p;
   S.last = performance.now();
   $("bPause").textContent = p ? "Play" : "Pause";
   $("run").classList.toggle("paused", p);
-  $("rPaused").hidden = !p;
   $("run").classList.remove("counting");
   const c = cur();
   if (p) {
@@ -689,14 +854,7 @@ function setPaused(p) {
     saveRun();
     $("rClock").textContent = mmss(S.left);
     if (c.bpm) $("bpmWord").textContent = "BPM";
-    $("rPaused").textContent =
-      S.left >= c.secs - 0.05
-        ? c.bpm
-          ? "Ready? Read the music, then tap Play for a 4-beat count-in."
-          : "Ready? Tap Play to start the timer."
-        : c.bpm
-          ? "Paused. Tap Play for a 4-beat count-in."
-          : "Paused. Tap Play when you're ready.";
+    $("rPaused").textContent = pausedText(c);
   } else {
     S.endAt = null;
     micEnsure();
@@ -750,10 +908,8 @@ function enterPhase() {
   A.click = !!p.bpm;
   mStop();
   const np = (p.segs && segAt(p.segs, 0).seg.pat) || p.pat;
-  if (S.curPat !== np || !$("rNote").firstChild) {
-    S.curPat = np;
-    drawNote($("rNote"), np);
-  }
+  S.curPat = np;
+  $("run").classList.toggle("no-music", !np);
   $("cue").hidden = !p.segs;
   $("cueEnv").toggleAttribute("hidden", !(p.segs && p.segs.dyn));
   $("cueChips").hidden = !(p.segs && !p.segs.dyn);
@@ -763,9 +919,12 @@ function enterPhase() {
     (blk.kind === "rud" ? blk.role + " · " : "") + "Block " + (S.bi + 1) + " of " + S.plan.length;
   $("rTitle").textContent = blk.title;
   $("rPhase").textContent = p.name + " · " + mmss(p.secs);
-  $("rHow").textContent =
-    p.how +
-    (blk.kind === "rud" && S.pi === 0 ? " " + (TIP_ID[blk.id] || TIP[byId[blk.id].fam]) : "");
+  if (Array.isArray(p.how))
+    $("rHow").innerHTML = `<ol>${p.how.map((step) => `<li>${esc(step)}</li>`).join("")}</ol>`;
+  else
+    $("rHow").textContent =
+      p.how +
+      (blk.kind === "rud" && S.pi === 0 ? " " + (TIP_ID[blk.id] || TIP[byId[blk.id].fam]) : "");
   $("rSteps").innerHTML = p.steps
     ? p.steps
         .map(
@@ -777,22 +936,24 @@ function enterPhase() {
       : p.gap
         ? '<span class="cur">4 on · 4 silent</span>'
         : "";
-  const nx = [];
+  let nx = "";
   let bi = S.bi,
     pi = S.pi + 1;
-  while (nx.length < 2 && bi < S.plan.length) {
+  while (!nx && bi < S.plan.length) {
     if (pi >= S.plan[bi].phases.length) {
       bi++;
       pi = 0;
       continue;
     }
     const q = S.plan[bi].phases[pi];
-    nx.push((bi !== S.bi ? S.plan[bi].title + ": " : "") + q.name + " (" + mmss(q.secs) + ")");
-    pi++;
+    nx = (bi !== S.bi ? S.plan[bi].title + ": " : "") + q.name + " (" + mmss(q.secs) + ")";
   }
-  $("rNext").textContent = nx.length ? "Up next: " + nx.join(" → ") : "Last step!";
+  $("rNext").textContent = nx ? "Up next: " + nx : "Last step!";
+  $("rPaused").textContent = pausedText(p);
   showBpm();
   $("rClock").textContent = mmss(S.left);
+  fitKey = "";
+  fitRun();
 }
 function showBpm() {
   const p = cur(),
