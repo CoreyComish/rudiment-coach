@@ -2,7 +2,7 @@
  * Offline support. Every request goes to the network first, so updates show up
  * straight away; if the network is missing or slow, the cached copy is used.
  */
-const CACHE = "rudiment-coach-v4";
+const CACHE = "rudiment-coach-v5";
 const FILES = [
   "./",
   "index.html",
@@ -20,6 +20,7 @@ const FILES = [
   "manifest.webmanifest",
   "icon-192.png",
   "icon-512.png",
+  "icon-maskable-512.png",
   "apple-touch-icon.png",
   "fonts/AtkinsonHyperlegible-400.woff2",
   "fonts/AtkinsonHyperlegible-700.woff2",
