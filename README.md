@@ -4,6 +4,13 @@ A daily drum rudiment practice coach for the practice pad, made for the phone.
 It works through the 40 PAS International Drum Rudiments with timed sessions, a built-in
 metronome, notation, adaptive tempos and, optionally, mic timing feedback.
 
+**Open the app: <https://coreycomish.github.io/rudiment-coach/>**
+
+<p>
+  <img src="docs/today.png" width="260" alt="Today tab with the day's practice plan" />
+  <img src="docs/lesson.png" width="260" alt="Lesson screen with the tempo, sheet music and instructions" />
+</p>
+
 It is a static web app: no server, no account, no tracking. It works offline once loaded and
 can be added to the iPhone Home Screen.
 
@@ -15,9 +22,11 @@ can be added to the iPhone Home Screen.
   click, an open–closed–open tempo sweep, accent work and interleaving.
 - **Adaptive tempos:** rate each block 1–3 (sloppy, okay, clean). Clean raises the tempo 4 BPM,
   okay keeps it (or adds 2 after two okays in a row), sloppy drops it 4. A new rudiment unlocks
-  after two clean ratings on the focus, or five sessions ending on okay or better.
-- **Metronome:** count-in, accents that follow the pattern's bars (4 beats, or 3), finishes the bar at the end of a step, click on quarters, 8ths or
-  16ths, optional pattern playback, and it keeps sounding with the iPhone's silent switch on.
+  after two clean ratings on the focus, or five sessions ending on okay or better. The − and +
+  buttons change the tempo for the current block only.
+- **Metronome:** count-in, accents that follow the pattern's bars (4 beats, or 3), finishes the
+  bar at the end of a step, click on quarters, 8ths or 16ths, optional pattern playback, and it
+  keeps sounding with the iPhone's silent switch on.
 - **Mic timing (optional, beta):** listens to the pad and shows roughly how early or late your
   hits are against the click, for each hand. See [How mic timing works](#how-mic-timing-works).
 - **Progress:** streak, calendar, tempo chart per rudiment, CSV export, and "Copy data" text for
@@ -27,12 +36,15 @@ can be added to the iPhone Home Screen.
 
 ## Install on iPhone
 
-1. Open the app's address in Safari.
+1. Open <https://coreycomish.github.io/rudiment-coach/> in Safari.
 2. Tap **Share**, then **Add to Home Screen**.
 3. Open it from the Home Screen from then on.
 
 On iPhone a Home Screen app keeps its own storage, separate from Safari. Restore a backup from
 inside the Home Screen app, not from a Safari tab.
+
+Updates download in the background and never interrupt a session. If you're waiting for one, close
+the app and open it again.
 
 ## Your data
 
@@ -90,14 +102,15 @@ Wired headphones give the cleanest results.
 The app is plain HTML, CSS and JavaScript modules with no build step.
 
 ```sh
-npm install         # dev tools only: Prettier, ESLint
+npm install         # dev tools only: Prettier, ESLint, Playwright
 npm run check       # formatting, lint, sw.js and unit tests
 npm run e2e         # browser tests (first: npx playwright install chromium webkit)
 npm run sw          # update sw.js: run after changing any file of the app
 node test/e2e/server.js   # serve locally at http://localhost:4173
 ```
 
-The microphone needs a secure context: `localhost` or HTTPS.
+The microphone needs a secure context: `localhost` or HTTPS. Merging to `main` publishes the site
+with GitHub Pages. [`CLAUDE.md`](CLAUDE.md) lists the rules for changing the app.
 
 | Path              | Purpose                                                      |
 | ----------------- | ------------------------------------------------------------ |
@@ -116,6 +129,7 @@ The microphone needs a secure context: `localhost` or HTTPS.
 | `mic-worklet.js`  | onset detector running on the audio thread                   |
 | `sw.js`           | offline support: one complete version, served from the phone |
 | `scripts/`        | generates the file list and version in `sw.js`               |
+| `docs/`           | screenshots for this page                                    |
 | `test/`           | unit tests (`node --test`)                                   |
 | `test/e2e/`       | browser tests: sessions, iPhone layouts, offline and updates |
 
