@@ -16,13 +16,14 @@ can be added to the iPhone Home Screen.
 - **Adaptive tempos:** rate each block 1–3 (sloppy, okay, clean). Clean raises the tempo 4 BPM,
   okay keeps it (or adds 2 after two okays in a row), sloppy drops it 4. A new rudiment unlocks
   after two clean ratings on the focus, or five sessions ending on okay or better.
-- **Metronome:** count-in, finishes the bar at the end of a step, click on quarters, 8ths or
+- **Metronome:** count-in, accents that follow the pattern's bars (4 beats, or 3), finishes the bar at the end of a step, click on quarters, 8ths or
   16ths, optional pattern playback, and it keeps sounding with the iPhone's silent switch on.
 - **Mic timing (optional, beta):** listens to the pad and shows roughly how early or late your
   hits are against the click, for each hand. See [How mic timing works](#how-mic-timing-works).
 - **Progress:** streak, calendar, tempo chart per rudiment, CSV export, and "Copy data" text for
   getting a review of your progress from an AI assistant or a teacher.
-- **Backup and restore:** download a JSON backup and restore it later or on another device.
+- **Backup and restore:** download a JSON backup and restore it later or on another device. The
+  app reminds you after 5 sessions without a backup.
 
 ## Install on iPhone
 
@@ -38,7 +39,11 @@ inside the Home Screen app, not from a Safari tab.
 Progress is stored only in the browser on your device (`localStorage`), never sent anywhere.
 Removing the app from the Home Screen or clearing website data deletes it, so download a backup
 now and then (**Options › Your data › Back up**) and keep it in iCloud Drive or similar.
-**Restore** accepts a backup file or the text from **Copy data**.
+**Restore** accepts a backup file, or the text from **Copy data** while there are at most 40
+sessions (after that the text lists only the latest 40, to stay short enough for a chat).
+
+If the phone closes the app mid-session, you can resume the same day. After that, the blocks you
+already rated are saved as a shortened session.
 
 Storage keys:
 
@@ -47,6 +52,7 @@ Storage keys:
 | `rudiment-coach-v1`                | `{state, sessions}`: all progress                              |
 | `rudiment-coach-run`               | today's session in progress, for resuming                      |
 | `rudiment-coach-mic`               | mic settings: on/off, sensitivity, calibration                 |
+| `rudiment-coach-backup`            | when the last backup was made, for the reminder                |
 | `rudiment-coach-v1-before-restore` | what was on the device before the last restore (a safety copy) |
 
 ## How mic timing works
@@ -56,7 +62,7 @@ The microphone feeds a high-pass filter (3 kHz) and an `AudioWorklet` onset dete
 attack. The mic shares the metronome's `AudioContext`, so hits and clicks are on one clock.
 Each hit is matched to the nearest expected note of the pattern (the last hit in the window for
 flams and drags, whose grace notes sound first), within half the distance to the neighbouring
-note and at most 100 ms. Buzz strokes are not timed.
+note and at most 100 ms. While one hand plays alone, only that hand's notes are expected.
 
 The unknown is the total delay from a scheduled click to the mic hearing a hit played with it.
 Calibration measures it in one of two ways:
@@ -85,25 +91,33 @@ The app is plain HTML, CSS and JavaScript modules with no build step.
 
 ```sh
 npm install         # dev tools only: Prettier, ESLint
-npm run check       # formatting, lint and unit tests
-npx http-server .   # serve locally, then open http://localhost:8080
+npm run check       # formatting, lint, sw.js and unit tests
+npm run e2e         # browser tests (first: npx playwright install chromium webkit)
+npm run sw          # update sw.js: run after changing any file of the app
+node test/e2e/server.js   # serve locally at http://localhost:4173
 ```
 
 The microphone needs a secure context: `localhost` or HTTPS.
 
-| Path              | Purpose                                                         |
-| ----------------- | --------------------------------------------------------------- |
-| `index.html`      | markup                                                          |
-| `css/app.css`     | styles                                                          |
-| `js/app.js`       | state, daily plan, session runner, views, backup and restore UI |
-| `js/rudiments.js` | the 40 rudiments, learning order and pattern parser             |
-| `js/audio.js`     | metronome and pattern playback                                  |
-| `js/mic.js`       | microphone, hit matching, calibration                           |
-| `js/timing.js`    | pure timing maths (unit tested)                                 |
-| `js/backup.js`    | storage, backup files and restore parsing (unit tested)         |
-| `mic-worklet.js`  | onset detector running on the audio thread                      |
-| `sw.js`           | offline support (network first, cache fallback)                 |
-| `test/`           | unit tests (`node --test`)                                      |
+| Path              | Purpose                                                      |
+| ----------------- | ------------------------------------------------------------ |
+| `index.html`      | markup                                                       |
+| `css/app.css`     | styles                                                       |
+| `js/app.js`       | session runner, views, backup and restore UI                 |
+| `js/progress.js`  | saved progress and the tempo and unlock rules (unit tested)  |
+| `js/plan.js`      | the daily plan (unit tested)                                 |
+| `js/export.js`    | CSV and Copy data text (unit tested)                         |
+| `js/update.js`    | switching to a new version at a safe moment                  |
+| `js/rudiments.js` | the 40 rudiments, learning order and pattern parser          |
+| `js/audio.js`     | metronome and pattern playback                               |
+| `js/mic.js`       | microphone, hit matching, calibration                        |
+| `js/timing.js`    | pure timing maths (unit tested)                              |
+| `js/backup.js`    | storage, backup files and restore parsing (unit tested)      |
+| `mic-worklet.js`  | onset detector running on the audio thread                   |
+| `sw.js`           | offline support: one complete version, served from the phone |
+| `scripts/`        | generates the file list and version in `sw.js`               |
+| `test/`           | unit tests (`node --test`)                                   |
+| `test/e2e/`       | browser tests: sessions, iPhone layouts, offline and updates |
 
 ## Credits
 

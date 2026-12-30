@@ -1,14 +1,40 @@
 /**
  * Rudiment Coach: daily rudiment practice (10 to 60 minutes) for the practice pad.
  *
- * This module owns the saved progress (ST = state, SESS = sessions), builds each
- * day's plan, runs the timed session, and renders the Today, Progress and
- * Rudiments views. Audio, mic timing and backups live in their own modules.
+ * This module owns the saved progress (ST = state, SESS = sessions), runs the timed
+ * session, and renders the views. The coaching rules (progress.js), the daily plan
+ * (plan.js), audio, mic timing, exports and backups live in their own modules.
  */
 
-import { RUD, FAM, TIP, TIP_ID, ORDER, byId, handPart, WARM } from "./rudiments.js";
-import { $, esc, dstr, today, pdate, daysBetween, fmtDate, mmss, clampB } from "./util.js";
-import { A, ctxOn, mStart, mStop, mBpm, bAt, segAt, segLv, gapOff, chime } from "./audio.js";
+import { RUD, FAM, TIP, TIP_ID, ORDER, byId, barBeats, cycleBeats } from "./rudiments.js";
+import { makePlan } from "./plan.js";
+import {
+  RLAB,
+  freshState,
+  completeState,
+  unlockedIds,
+  liveSessions,
+  practiceMinutes,
+  recordSession,
+  streak,
+} from "./progress.js";
+import { exportCsv, exportText } from "./export.js";
+import { initUpdates } from "./update.js";
+import { $, esc, dstr, today, pdate, fmtDate, mmss, clampB } from "./util.js";
+import {
+  A,
+  ctxOn,
+  mStart,
+  mStop,
+  mBpm,
+  bAt,
+  segAt,
+  segLv,
+  placeAt,
+  isDownbeat,
+  gapOff,
+  chime,
+} from "./audio.js";
 import {
   MIC,
   micActive,
@@ -24,6 +50,7 @@ import {
   STORE_KEY,
   RUN_KEY,
   PREV_KEY,
+  BACKUP_KEY,
   readStore,
   writeStore,
   backupJson,
@@ -32,17 +59,11 @@ import {
 } from "./backup.js";
 
 // ---------- State ----------
-function freshState() {
-  const r = {};
-  ORDER.slice(0, 3).forEach((id) => (r[id] = newR(id)));
-  return { v: 2, unlocked: 3, r, sessions: 0, minutes: 0, days: [] };
-}
-function newR(id) {
-  return { bpm: byId[id].start, best: 0, n: 0, clean: 0, last: 0, lastDate: null };
-}
 let ST = freshState(),
   SESS = [],
-  loaded = false;
+  loaded = false,
+  unsaved = false, // the last session is only in memory because saving failed
+  shownDate = today();
 
 // ---------- Storage: on this device only ----------
 const installed = () =>
@@ -51,24 +72,45 @@ const isIOS = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
+/** Remembers how many sessions exist in a backup file, for the reminder. */
+function noteBackup(sessions) {
+  try {
+    localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: new Date().toISOString(), sessions }));
+  } catch {
+    // only the reminder depends on it
+  }
+}
+/** Sessions finished since the last backup file. */
+function sessionsNotBackedUp() {
+  let saved = 0;
+  try {
+    saved = JSON.parse(localStorage.getItem(BACKUP_KEY) || "{}").sessions || 0;
+  } catch {
+    // unreadable: treat as never backed up
+  }
+  return Math.max(0, SESS.length - saved);
+}
+const BACKUP_EVERY = 5;
+
 function statusLine() {
-  const empty = !SESS.length && !ST.days.length;
   if (isIOS() && !installed())
     return "Tip: tap Share, then Add to Home Screen, and use the app from there. On iPhone the Home Screen app keeps its own saved progress, separate from Safari.";
-  return empty
-    ? "Progress saves on this device only."
-    : "Progress saves on this device only. Download a backup now and then (Options › Your data).";
+  const n = sessionsNotBackedUp();
+  if (n >= BACKUP_EVERY)
+    return `${n} sessions aren't in a backup yet. <a href="#options">Back up now</a> (Your data).`;
+  return "Progress saves on this device only.";
 }
 
 function load() {
   try {
     const d = readStore();
     if (d) {
-      ST = d.state;
+      ST = completeState(d.state);
       SESS = d.sessions;
     }
     loaded = true;
-    $("status").textContent = statusLine();
+    keepUnfinishedSession();
+    $("status").innerHTML = statusLine();
   } catch {
     $("status").innerHTML =
       'Couldn\'t load your saved progress. <button id="retryLoad" style="min-height:36px;color:var(--ink)">Retry</button>';
@@ -79,399 +121,43 @@ function load() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   renderAll();
 }
-const liveSess = () => SESS.filter((s) => !s.archived);
+const liveSess = () => liveSessions(SESS);
 function save() {
+  if (!loaded) throw new Error("your saved progress hasn't loaded, so nothing was changed.");
   writeStore(ST, SESS);
-}
-
-// ---------- Plan builder ----------
-function unlockedIds() {
-  return ORDER.slice(0, ST.unlocked);
-}
-/** Daily practice time in minutes (a per-person setting saved with the progress): 10-60, default 30. */
-function practiceMinutes() {
-  const m = Number(ST.dailyMinutes);
-  return m >= 10 && m <= 60 ? Math.round(m / 5) * 5 : 30;
-}
-/** What to play in the one-hand bars, including the grace notes that hand plays for the other one. */
-function oneHandCue(pat, hand) {
-  const other = hand === "R" ? "L" : "R";
-  const { graces, alternates } = handPart(pat, hand);
-  if (!graces) return `Play just the ${hand} notes.`;
-  const soft = graces === 1 ? "a soft, low grace note" : "two soft, low grace notes";
-  if (alternates) return `High on each ${hand}, then ${soft} just before each ${other}.`;
-  const kind = pat.fam === "Flam" ? "flam" : "drag";
-  return `Play the ${hand} notes, plus ${soft} just before each ${other} ${kind}.`;
-}
-/** The hands-separately step's instructions. `plan` says how long each hand plays alone. */
-function handsSeparatelyHow(pat, plan) {
-  const right = handPart(pat, "R"),
-    left = handPart(pat, "L"),
-    graces = Math.max(right.graces, left.graces);
-  if (!graces)
-    return (
-      plan +
-      " If each hand is clean on its own, the whole rudiment comes together much faster. Big, accurate motions; get accents exactly in place before you think about speed."
-    );
-  const kind = pat.fam === "Flam" ? "flam" : "drag",
-    notes = graces === 1 ? "grace note" : "grace notes",
-    notYet = `One hand alone won't sound like a ${kind} yet.`;
-  if (right.alternates)
-    return (
-      `Each hand alone goes ${graces === 1 ? "high, low, high, low" : "high, low-low, high, low-low"}: its own main note, then the soft ${notes} for the other hand's ${kind}. ` +
-      `Stop the stick low after the main note; lift it after the ${notes}. ${notYet} ${plan}`
-    );
-  const [who, whose] =
-    right.graces && left.graces
-      ? ["Each hand", "the other hand's"]
-      : left.graces
-        ? ["The left hand", "the right hand's"]
-        : ["The right hand", "the left hand's"];
-  return `${who} plays its own notes plus the soft ${notes} for ${whose} ${kind}s. ${notYet} ${plan}`;
-}
-function makePlan() {
-  const minutes = practiceMinutes();
-  // Shorter sessions keep the focus rudiment and drop review blocks first.
-  const reviews = minutes >= 25 ? 2 : minutes >= 18 ? 1 : 0;
-  const ids = unlockedIds(),
-    focus = ids[ids.length - 1],
-    t = today();
-  const need = (id) => {
-    const r = ST.r[id];
-    const gap = r.lastDate ? daysBetween(r.lastDate, t) : 30;
-    return gap + (3 - (r.last || 2)) * 2;
-  };
-  const rev = ids
-    .slice(0, -1)
-    .map((id, i) => ({ id, s: need(id), i }))
-    .sort((a, b) => b.s - a.s || a.i - b.i)
-    .slice(0, 2)
-    .map((x) => x.id);
-  const B = (id) => ST.r[id].bpm,
-    P = (id) => byId[id];
-  const ssr = ST.r[1] ? ST.r[1].bpm : 60,
-    dsr = ST.r[6] ? ST.r[6].bpm : 60;
-  // Optional extra work for a weaker hand ("L" or "R"), a per-person setting saved with the progress.
-  const weak = ST.weakHand === "L" || ST.weakHand === "R" ? ST.weakHand : null;
-  const handName = (h) => (h === "L" ? "left" : "right");
-  const first = weak === "R" ? "L" : "R";
-  const second = first === "R" ? "L" : "R";
-  const blocks = [];
-  blocks.push({
-    kind: "warm",
-    title: "Warm-up",
-    phases: [
-      {
-        name: "Eight on a hand",
-        secs: weak ? 60 : 120,
-        bpm: 70,
-        pat: WARM.eight,
-        how: "Full, relaxed strokes from about 9 inches. Let the stick bounce back up on its own: no squeezing, no forcing.",
-      },
-      ...(weak
-        ? [
-            {
-              name: `${weak === "L" ? "Left" : "Right"} hand alone`,
-              secs: 60,
-              bpm: 70,
-              pat: weak === "L" ? WARM.left : WARM.right,
-              how: "Extra reps for your weaker hand. Same full, relaxed strokes as the other hand: match its height, sound and evenness. If it tightens up, slow your breathing and let the stick rebound.",
-            },
-          ]
-        : []),
-      {
-        name: "Single strokes",
-        secs: 60,
-        bpm: clampB(ssr - 6),
-        pat: P(1),
-        how: "Even height and sound from both hands. Shoulders down, loose grip.",
-      },
-      {
-        name: "Double strokes",
-        secs: 60,
-        bpm: clampB(dsr - 6),
-        pat: P(6),
-        how: "Make the second note of each double as strong as the first.",
-      },
-      {
-        name: "Accent and tap",
-        secs: 60,
-        bpm: 60,
-        pat: WARM.acc3,
-        how: "Accents are down-strokes: start about 12 inches up and stop the stick low, right above the pad. Taps stay at about 2 inches. The tap just before an accent lifts the stick back up (an up-stroke).",
-      },
-    ],
-  });
-  const ladder = (b, steps) => steps.map((s) => clampB(b + s));
-  const Pm = (id) => byId[id].mir;
-  const f = focus,
-    fb = B(f),
-    fl = ladder(fb, [-8, -4, 0, 4]);
-  const HANDS = {
-    repeat: false,
-    list: [
-      {
-        n: 16,
-        lab: `${first === "R" ? "Right" : "Left"} hand only`,
-        sub: oneHandCue(P(f), first) + " The click keeps your place.",
-      },
-      {
-        n: weak ? 32 : 16,
-        lab: `${second === "R" ? "Right" : "Left"} hand only`,
-        sub: handPart(P(f), second).graces
-          ? oneHandCue(P(f), second) + ` Aim for the same sound as the ${handName(first)}.`
-          : `Now just the ${second} notes` +
-            (weak ? ", for twice as long (it's your weaker hand)" : "") +
-            `. Aim for the same sound as the ${handName(first)}.`,
-      },
-      {
-        n: 0,
-        lab: "Both hands",
-        sub:
-          P(f).fam === "Flam"
-            ? "Now they're real flams: listen for one thick note, not two separate hits or a flat pop."
-            : "Put it together and say the sticking out loud.",
-      },
-    ],
-  };
-  const DYN = {
-    repeat: true,
-    dyn: true,
-    list: [
-      {
-        n: 16,
-        lab: "Soft",
-        short: "soft",
-        lv: 0.25,
-        sub: "Taps about 1 inch · accents about 4 inches",
-      },
-      {
-        n: 16,
-        lab: "Get louder ↗",
-        short: "louder",
-        from: 0.25,
-        to: 1,
-        sub: "Raise the sticks a little every beat",
-      },
-      {
-        n: 16,
-        lab: "Loud",
-        short: "loud",
-        lv: 1,
-        sub: "Taps about 3 inches · accents about 12 inches",
-      },
-      {
-        n: 16,
-        lab: "Get softer ↘",
-        short: "softer",
-        from: 1,
-        to: 0.25,
-        sub: "Lower the sticks a little every beat",
-      },
-    ],
-  };
-  const isNew = ST.r[f].n === 0 && ST.unlocked > 3;
-  blocks.push({
-    kind: "rud",
-    role: isNew ? "New rudiment" : "Focus rudiment",
-    id: f,
-    bpm: fb,
-    top: fl[3],
-    phases: [
-      {
-        name: "Slow and exact",
-        secs: 120,
-        bpm: clampB(fb - 12),
-        pat: P(f),
-        segs: HANDS,
-        how:
-          (isNew ? "New one! " : "") +
-          handsSeparatelyHow(
-            P(f),
-            `4 bars ${handName(first)} hand alone, ${weak ? 8 : 4} bars ${handName(second)} hand alone` +
-              (weak ? " (your weaker hand gets twice as long)" : "") +
-              ", then both hands.",
-          ),
-      },
-      ...fl.map((b, i) => ({
-        name: "Tempo ladder",
-        secs: 60,
-        bpm: b,
-        pat: P(f),
-        steps: fl,
-        step: i,
-        how:
-          i < 3
-            ? "Same time at each tempo. Stay relaxed as it speeds up, and keep the sound even."
-            : "Top of the ladder, a little past your working tempo. Keep it controlled. If it falls apart, ease off rather than tensing up.",
-      })),
-      {
-        name: "Dynamics",
-        secs: 90,
-        bpm: clampB(fb - 4),
-        pat: P(f),
-        segs: DYN,
-        how:
-          "Follow the volume guide: 4 bars soft, 4 bars getting louder, 4 bars loud, 4 bars getting softer, then again. Change volume with stick height, not by squeezing" +
-          (P(f).hasAcc ? ", and keep accents louder than taps at every level" : "") +
-          ". With pattern playback on, it follows the volume too.",
-      },
-      {
-        name: "Lead with your left hand",
-        secs: 90,
-        bpm: clampB(fb - 4),
-        pat: Pm(f),
-        how:
-          "Same rudiment, mirrored: every R is now L and every L is now R, and the music shows it." +
-          (weak === "L" ? " Your weaker hand gets the lead." : ""),
-      },
-    ],
-  });
-  const r1 = rev[0],
-    b1 = B(r1),
-    l1 = ladder(b1, [-4, 0, 4]);
-  if (reviews >= 1)
-    blocks.push({
-      kind: "rud",
-      role: "Review",
-      id: r1,
-      bpm: b1,
-      top: l1[2],
-      phases: [
-        ...l1.map((b, i) => ({
-          name: "Tempo ladder",
-          secs: 60,
-          bpm: b,
-          pat: P(r1),
-          steps: l1,
-          step: i,
-          how: "Same time at each tempo. Listen for evenness between your hands.",
-        })),
-        {
-          name: "Gap click",
-          secs: 120,
-          bpm: b1,
-          pat: P(r1),
-          gap: true,
-          how: "The click (and pattern playback, if on) plays 4 beats, then goes silent for 4. Keep playing through the gap. If you're still lined up when it comes back, your inner time is solid.",
-        },
-        {
-          name: "Left lead, flat and even",
-          secs: 60,
-          bpm: clampB(b1 - 4),
-          pat: Pm(r1),
-          how:
-            (P(r1).hasAcc ? "Ignore the accents. " : "") +
-            "Lead with your left hand (the music is mirrored). Every note at the same low height, about 2 inches, perfectly even. Listen for the left matching the right.",
-        },
-      ],
-    });
-  const r2 = rev[1],
-    b2 = B(r2),
-    mixB = clampB(Math.min(b2, fb) - 4);
-  if (reviews >= 2)
-    blocks.push({
-      kind: "rud",
-      role: "Review",
-      id: r2,
-      bpm: b2,
-      top: clampB(b2 + 4),
-      phases: [
-        {
-          name: "Open – closed – open",
-          secs: 180,
-          bpm: clampB(b2 - 12),
-          sweep: [clampB(b2 - 12), clampB(b2 + 4)],
-          pat: P(r2),
-          how: "The tempo glides slowly up to fast (closed) and back down to slow (open). Stay with the click the whole way.",
-        },
-        {
-          name: "Big accents, small taps",
-          secs: 120,
-          bpm: clampB(b2 - 4),
-          pat: P(r2).hasAcc ? P(r2) : P(r2).accv,
-          how:
-            (P(r2).hasAcc
-              ? ""
-              : "This rudiment has no accents of its own, so this step adds them on " +
-                P(r2).accv.desc +
-                " (the > marks in the music). ") +
-            "Make the difference between accents and taps really obvious: accents from 12 inches, taps from 2.",
-        },
-        {
-          name: "Mix it up",
-          secs: 60,
-          bpm: mixB,
-          pat: P(r2),
-          segs: {
-            repeat: true,
-            list: [
-              { n: 16, lab: P(r2).name, sub: "Switch every 4 bars", pat: P(r2) },
-              { n: 16, lab: P(f).name, sub: "Switch every 4 bars", pat: P(f) },
-            ],
-          },
-          how: "Swap between two rudiments every 4 bars without stopping; the music changes when it's time. Mixing rudiments feels harder in the moment, but it helps them stick from day to day.",
-        },
-      ],
-    });
-  blocks.push({
-    kind: "cool",
-    title: "Cool-down",
-    phases: [
-      {
-        name: "Slow legato strokes",
-        secs: 90,
-        bpm: 60,
-        pat: WARM.legato,
-        how: "Big, slow, relaxed strokes. Breathe out and let your forearms go loose.",
-      },
-      {
-        name: "Soft quarter notes",
-        secs: 60,
-        bpm: 60,
-        pat: WARM.quarters,
-        how: "Barely above the pad. Aim for every note to sound exactly the same.",
-      },
-      {
-        name: "Stretch",
-        secs: 90,
-        bpm: 0,
-        pat: null,
-        how: [
-          "Arm straight out, palm up. Gently pull your fingers back for 20 seconds.",
-          "Turn the palm down. Pull your fingers toward you for 20 seconds.",
-          "Do the same with the other arm.",
-          "Shake your hands out. No click for this one.",
-        ],
-      },
-    ],
-  });
-  fitToTime(blocks, minutes);
-  blocks.forEach((b) => {
-    b.secs = b.phases.reduce((a, p) => a + p.secs, 0);
-    if (b.kind === "rud") b.title = P(b.id).name;
-  });
-  return blocks;
-}
-
-/**
- * Scales every step so the plan fills the chosen practice time, in 15-second units.
- * A hands-separately step always keeps room for its separate-hand bars plus some time
- * with both hands, and no step drops under 30 seconds.
- */
-function fitToTime(blocks, minutes) {
-  const base = blocks.reduce((a, b) => a + b.phases.reduce((x, p) => x + p.secs, 0), 0);
-  const k = (minutes * 60) / base;
-  for (const b of blocks) {
-    for (const p of b.phases) {
-      let secs = Math.round((p.secs * k) / 15) * 15;
-      if (p.segs && !p.segs.repeat && p.bpm) {
-        const beats = p.segs.list.reduce((a, q) => a + q.n, 0);
-        secs = Math.max(secs, Math.ceil(((beats * 60) / p.bpm + 30) / 15) * 15);
-      }
-      p.secs = Math.max(30, secs);
-    }
+  if (unsaved) {
+    unsaved = false;
+    clearRun();
   }
+}
+/**
+ * If the phone closed the app mid-session and it's too late to resume, the blocks already
+ * rated are saved as a session cut short on the day they were played. The same goes for
+ * starting a new session after a settings change that rules out resuming.
+ */
+let keptMsg = "";
+function keepUnfinishedSession(startingNew = false) {
+  const run = readRun();
+  if (!run || !run.date || unsaved || (canResume(run) && !startingNew)) return;
+  const items = Object.values(run.ratings || {}).filter((it) => it && ST.r[it.id]);
+  if (items.length) {
+    const before = JSON.stringify({ ST, SESS });
+    try {
+      recordSession(ST, SESS, {
+        date: run.date,
+        ts: run.at || pdate(run.date).getTime(),
+        mins: Math.round((run.elapsed || 0) / 60),
+        complete: false,
+        items,
+      });
+      save();
+    } catch {
+      ({ ST, SESS } = JSON.parse(before)); // kept for the next try
+      return;
+    }
+    keptMsg = `Your unfinished session from ${fmtDate(run.date)} was saved with ${items.length} rated block${items.length === 1 ? "" : "s"}.`;
+  }
+  clearRun();
 }
 
 // ---------- Notation ----------
@@ -696,20 +382,27 @@ document.fonts.addEventListener("loadingdone", () => {
   fitRun();
 });
 
+/** Runs only while the metronome does, to save battery. */
+let pulsing = false;
 function pulseLoop() {
-  requestAnimationFrame(pulseLoop);
   const p = $("pulse");
-  if (!A.on || !A.ctx) {
+  pulsing = A.on;
+  if (!pulsing) {
     p.className = "";
     return;
   }
+  requestAnimationFrame(pulseLoop);
   const b = bAt(A.ctx.currentTime),
     rel = b - A.ci,
     fr = b - Math.floor(b);
   if (rel < 0) p.className = b >= 0 && fr < 0.25 ? "one" : "";
   else
     p.className =
-      fr < 0.18 && A.click && !gapOff(rel) ? (Math.floor(rel + 1e-6) % 4 === 0 ? "one" : "on") : "";
+      fr < 0.18 && A.click && !gapOff(rel)
+        ? isDownbeat(Math.floor(rel + 1e-6))
+          ? "one"
+          : "on"
+        : "";
   if (S && S.running && A.ctx.state === "running") uiBeat(b, rel);
 }
 function uiBeat(b, rel) {
@@ -818,11 +511,14 @@ function lockScreen() {
   }
 }
 function startSession(saved) {
+  keptMsg = "";
   ctxOn();
   A.sub = +$("oSub").value;
   A.play = $("oPat").checked && !micActive();
+  const date = saved ? saved.date : today();
   S = {
-    plan: makePlan(),
+    date,
+    plan: makePlan(ST, date),
     bi: 0,
     pi: 0,
     left: 0,
@@ -850,6 +546,7 @@ function startSession(saved) {
       ratings: saved.ratings || {},
       elapsed: saved.elapsed || 0,
       micB: saved.micB || {},
+      adj: saved.adj || 0,
     });
     if (saved.rate) {
       S.running = false;
@@ -858,7 +555,7 @@ function startSession(saved) {
     }
     enterPhase();
     S.left = saved.left;
-    S.adj = saved.adj || 0;
+    S.adj = saved.adj || 0; // entering a block's first step resets it
     S.pb = saved.pb || 0;
     setPaused(true);
     showBpm();
@@ -878,7 +575,8 @@ function saveRun() {
     localStorage.setItem(
       RUN_KEY,
       JSON.stringify({
-        date: today(),
+        date: S.date,
+        at: Date.now(),
         bi: S.bi,
         pi: S.pi,
         left: S.left,
@@ -887,7 +585,8 @@ function saveRun() {
         ratings: S.ratings,
         elapsed: S.elapsed,
         rate: !$("rate").hidden,
-        mins: practiceMinutes(),
+        mins: practiceMinutes(ST),
+        weak: ST.weakHand || "",
         micB: S.micB,
       }),
     );
@@ -902,14 +601,24 @@ function clearRun() {
     // best effort
   }
 }
-function savedRun() {
+function readRun() {
   try {
-    const r = JSON.parse(localStorage.getItem(RUN_KEY) || "null");
-    // A resume only fits the plan it was saved with.
-    return r && r.date === today() && (r.mins || 30) === practiceMinutes() ? r : null;
+    return JSON.parse(localStorage.getItem(RUN_KEY) || "null");
   } catch {
     return null;
   }
+}
+/** Resumable the same day, or shortly after midnight. */
+const RESUME_MS = 3 * 60 * 60 * 1000;
+const canResume = (run) => run.date === today() || Date.now() - (run.at || 0) < RESUME_MS;
+function savedRun() {
+  const r = readRun();
+  // A resume only fits the plan it was saved with.
+  const samePlan =
+    r &&
+    (r.mins || 30) === practiceMinutes(ST) &&
+    (r.weak == null || r.weak === (ST.weakHand || ""));
+  return samePlan && canResume(r) ? r : null;
 }
 function pausedText(p) {
   if (S.left >= p.secs - 0.05)
@@ -937,7 +646,7 @@ function setPaused(p) {
     micStepStart();
     if (c.bpm) {
       const b = phaseBpm(c, c.secs - S.left),
-        off = Math.floor((S.pb || 0) / 4) * 4;
+        off = wholeBars(c, S.pb || 0);
       S.pb = off;
       mStart(b, c.pat, 4, c.segs, off);
       S.ciUntil = performance.now() + (4 * 60000) / b + 150;
@@ -945,8 +654,20 @@ function setPaused(p) {
     lockScreen();
   }
 }
+/** Beats to resume from: back to the last point where the bar and the pattern both start. */
+function wholeBars(p, pb) {
+  const at = p.segs ? segAt(p.segs, pb) : { into: pb },
+    unit = cycleBeats((at.seg && at.seg.pat) || p.pat);
+  return Math.max(0, Math.round(pb - at.into + Math.floor(at.into / unit + 1e-6) * unit));
+}
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && S && S.running) setPaused(true);
+  if (document.hidden) {
+    if (S && S.running) setPaused(true);
+  } else if (!S && loaded && $("done").hidden && shownDate !== today()) {
+    // The app stayed open overnight: show the new day.
+    keepUnfinishedSession();
+    renderAll();
+  }
 });
 document.addEventListener("keydown", (e) => {
   if (
@@ -1010,7 +731,7 @@ function enterPhase() {
     : p.sweep
       ? `<span>${p.sweep[0]}</span><span class="cur">↗ ${p.sweep[1]} ↘</span><span>${p.sweep[0]}</span>`
       : p.gap
-        ? '<span class="cur">4 on · 4 silent</span>'
+        ? `<span class="cur">${barBeats(p.pat)} on · ${barBeats(p.pat)} silent</span>`
         : "";
   let nx = "";
   let bi = S.bi,
@@ -1068,14 +789,9 @@ function runTick() {
     if (A.on && A.ctx && A.ctx.state === "running") {
       const rel = bAt(A.ctx.currentTime) - A.ci;
       if (S.endAt == null) {
-        const pl = A.pat && A.pat.beats,
-          unit =
-            pl && Math.abs(pl - Math.round(pl)) < 1e-6 && pl > 0
-              ? 4 % Math.round(pl) === 0
-                ? 4
-                : Math.round(pl)
-              : 4;
-        S.endAt = Math.ceil((rel - 0.05) / unit) * unit;
+        const { pat, into } = placeAt(Math.max(0, rel - 0.05)),
+          unit = cycleBeats(pat);
+        S.endAt = Math.round(rel - 0.05 - into + Math.ceil(into / unit) * unit);
         $("bpmWord").textContent = "finish the bar";
       }
       if (rel < S.endAt - 0.02) return;
@@ -1146,12 +862,19 @@ $("rbtns").addEventListener("click", (e) => {
   $("rateMicSkip").checked = pick === 3 && looksOff(summarize(S.micB && S.micB[S.bi]));
   $("rateGo").disabled = false;
 });
-// top (fastest clean BPM) is kept for compatibility: a clean rating logs the block's working tempo
+// top (fastest clean BPM): a clean rating logs the block's working tempo, or less if it was turned down.
+// adj: how far the player moved the tempo off the plan with the - and + buttons.
 $("rateGo").onclick = () => {
   const blk = S.plan[S.bi],
     note = $("noteIn").value.trim().slice(0, 500),
-    it = { id: blk.id, bpm: blk.bpm, rating: pick, top: pick === 3 ? blk.bpm : 0 };
+    it = {
+      id: blk.id,
+      bpm: blk.bpm,
+      rating: pick,
+      top: pick === 3 ? Math.min(blk.bpm, clampB(blk.bpm + S.adj)) : 0,
+    };
   if (note) it.note = note;
+  if (S.adj) it.adj = S.adj;
   const mic = summarize(S.micB && S.micB[S.bi]);
   if (mic && MIC.enabled && !$("rateMicSkip").checked) it.mic = mic;
   S.ratings[S.bi] = it;
@@ -1194,28 +917,25 @@ $("bEnd").onclick = () => {
   }
   finish(false);
 };
-$("bm").onclick = () => {
+function nudgeTempo(by) {
   if (!S) return;
-  S.adj -= 2;
-  if (A.on) mBpm(phaseBpm(cur(), cur().secs - S.left));
+  const p = cur();
+  if (clampB(p.bpm + S.adj + by) !== p.bpm + S.adj + by) return; // the metronome's limit
+  S.adj += by;
+  if (A.on) mBpm(phaseBpm(p, p.secs - S.left));
   showBpm();
-};
-$("bp").onclick = () => {
-  if (!S) return;
-  S.adj += 2;
-  if (A.on) mBpm(phaseBpm(cur(), cur().secs - S.left));
-  showBpm();
-};
+}
+$("bm").onclick = () => nudgeTempo(-2);
+$("bp").onclick = () => nudgeTempo(2);
 $("oPat").onchange = (e) => (A.play = e.target.checked && !micActive());
 $("oSub").onchange = (e) => {
   A.sub = +e.target.value;
   if (A.on) A.next = Math.ceil(A.sched);
 };
 
-async function finish(complete) {
+function finish(complete) {
   clearInterval(S.iv);
   mStop();
-  clearRun();
   micClose();
   document.body.classList.remove("running");
   try {
@@ -1228,8 +948,8 @@ async function finish(complete) {
   $("done").hidden = false;
   const items = Object.values(S.ratings);
   const mins = Math.round(S.elapsed / 60);
-  const t = today();
   if (!items.length) {
+    clearRun();
     $("doneTitle").textContent = "Session ended";
     $("doneMsg").textContent = "Nothing was rated, so nothing changes for tomorrow.";
     $("doneRes").innerHTML = "";
@@ -1238,34 +958,14 @@ async function finish(complete) {
     micDraw();
     return;
   }
-  const focusBefore = ORDER[ST.unlocked - 1];
-  let unlocked = null;
-  // 3 = +4 BPM; 2 = same, or +2 if the last rating was also 2; 1 = -4 (floor 40)
-  items.forEach((it) => {
-    const r = ST.r[it.id],
-      prev = r.last;
-    r.n++;
-    r.last = it.rating;
-    r.lastDate = t;
-    if (it.rating === 3) {
-      r.clean++;
-      r.bpm = clampB(r.bpm + 4);
-    } else if (it.rating === 2) {
-      if (prev === 2) r.bpm = clampB(r.bpm + 2);
-    } else r.bpm = clampB(Math.max(40, r.bpm - 4));
-    r.best = Math.max(r.best || 0, it.top || 0);
+  const { unlocked } = recordSession(ST, SESS, {
+    date: S.date,
+    ts: Date.now(),
+    mins,
+    complete,
+    items,
   });
-  const fr = ST.r[focusBefore];
-  if (ST.unlocked < ORDER.length && (fr.clean >= 2 || (fr.n >= 5 && fr.last >= 2))) {
-    unlocked = ORDER[ST.unlocked];
-    ST.unlocked++;
-    ST.r[unlocked] = ST.r[unlocked] || newR(unlocked);
-  }
-  ST.sessions++;
-  ST.minutes += mins;
-  if (!ST.days.includes(t)) ST.days.push(t);
-  const sess = { date: t, ts: Date.now(), mins, complete, items, unlocked };
-  SESS.push(sess);
+  unsaved = true;
   $("doneTitle").textContent = complete ? "Session complete" : "Session saved early";
   $("doneMsg").textContent =
     (unlocked
@@ -1287,9 +987,9 @@ function doSave() {
   try {
     save();
     $("saveMsg").textContent = "Saved on this device.";
+    $("status").innerHTML = statusLine();
   } catch {
-    $("saveMsg").textContent =
-      "Couldn't save yet. Your results are kept on this page until you leave.";
+    $("saveMsg").textContent = "Couldn't save yet. Keep the app open and try again.";
     $("saveRetry").hidden = false;
     $("saveRetry").onclick = doSave;
   }
@@ -1300,16 +1000,18 @@ $("doneOk").onclick = () => {
   renderAll();
 };
 $("startBtn").onclick = () => {
-  clearRun();
+  const run = !unsaved && savedRun();
+  if (run) return startSession(run); // "Start over" in the banner discards it
+  keepUnfinishedSession(true);
   startSession();
 };
 
 // ---------- Render: today ----------
 function renderToday() {
-  const t = today(),
+  const t = (shownDate = today()),
     done = ST.days.includes(t);
   const dayN = ST.days.length + (done ? 0 : 1);
-  const plan = makePlan();
+  const plan = makePlan(ST, t);
   const ban = $("banner");
   if (done) {
     ban.hidden = false;
@@ -1325,7 +1027,11 @@ function renderToday() {
       '<div class="go"><a class="btn" href="#options" id="goRestore">Restore my progress</a></div>';
     $("goRestore").onclick = () => setTimeout(openRestore, 0);
   } else ban.hidden = true;
-  const sr = !S && loaded && savedRun();
+  if (keptMsg) {
+    ban.hidden = false;
+    ban.textContent = keptMsg + (done ? " " + ban.textContent : "");
+  }
+  const sr = !S && loaded && !unsaved && savedRun();
   if (sr) {
     ban.hidden = false;
     ban.innerHTML = `<b>You have a session in progress</b> (block ${sr.bi + 1} of ${plan.length}${sr.rate ? ", waiting for your rating" : ", " + mmss(sr.left) + " left in this step"}).<div class="go"><button class="primary" id="resumeBtn">Resume session</button><button id="discardBtn">Start over</button></div>`;
@@ -1336,7 +1042,7 @@ function renderToday() {
     };
   }
   $("dayTitle").textContent =
-    (done ? "Tomorrow · Day " + (dayN + 1) : "Day " + dayN) + ` · ${practiceMinutes()} minutes`;
+    (done ? "Tomorrow · Day " + (dayN + 1) : "Day " + dayN) + ` · ${practiceMinutes(ST)} minutes`;
   const f = ORDER[ST.unlocked - 1];
   $("dayMeta").textContent =
     `${ST.unlocked} of 40 rudiments unlocked · current focus: ${byId[f].name}`;
@@ -1359,32 +1065,23 @@ function renderToday() {
     )
     .join("");
   $("startBtn").disabled = !loaded;
-  $("startBtn").textContent = done ? "Practice again" : "Start session";
+  $("startBtn").textContent = sr ? "Resume session" : done ? "Practice again" : "Start session";
   $("sub").textContent = fmtDate(t);
 }
 
 // ---------- Render: progress ----------
 function renderOptions() {
   $("weakSel").value = ST.weakHand || "";
-  $("minSel").value = practiceMinutes();
-  $("minVal").textContent = practiceMinutes() + " min";
+  $("minSel").value = practiceMinutes(ST);
+  $("minVal").textContent = practiceMinutes(ST) + " min";
 }
 function renderProgress() {
-  const ids = unlockedIds(),
+  const ids = unlockedIds(ST),
     t = today();
-  let streak = 0;
-  {
-    let d = pdate(t);
-    if (!ST.days.includes(t)) d.setDate(d.getDate() - 1);
-    while (ST.days.includes(dstr(d))) {
-      streak++;
-      d.setDate(d.getDate() - 1);
-    }
-  }
   const clean = ids.filter((id) => ST.r[id].clean > 0).length;
   $("stats").innerHTML = [
     [ST.sessions, "sessions"],
-    [streak, "day streak"],
+    [streak(ST.days, t), "day streak"],
     [ST.minutes, "minutes"],
     [ST.unlocked + "<em>/40</em>", "rudiments unlocked"],
     [clean, "played clean at least once"],
@@ -1535,111 +1232,11 @@ $("lib").addEventListener("click", (e) => {
 });
 
 // ---------- Your data: export, backup and restore ----------
-const RLAB = ["", "Sloppy", "Okay", "Clean"];
-function exportCsv() {
-  const q = (v) => {
-    v = v == null ? "" : String(v);
-    return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
-  };
-  const rows = [
-    [
-      "date",
-      "session_minutes",
-      "completed",
-      "rudiment_number",
-      "rudiment",
-      "working_bpm",
-      "rating",
-      "rating_label",
-      "fastest_clean_bpm",
-      "unlocked_after_session",
-      "notes",
-      "mic_avg_ms",
-      "mic_spread_ms",
-      "mic_right_avg_ms",
-      "mic_left_avg_ms",
-      "mic_heard_pct",
-    ],
-  ];
-  liveSess().forEach((x) =>
-    (x.items || []).forEach((i) =>
-      rows.push([
-        x.date,
-        x.mins,
-        x.complete ? "yes" : "no",
-        i.id,
-        byId[i.id] ? byId[i.id].name : "",
-        i.bpm,
-        i.rating,
-        RLAB[i.rating] || "",
-        i.top || "",
-        x.unlocked ? byId[x.unlocked].name : "",
-        i.note || "",
-        i.mic ? i.mic.avg : "",
-        i.mic ? i.mic.sd : "",
-        i.mic && i.mic.r ? i.mic.r.avg : "",
-        i.mic && i.mic.l ? i.mic.l.avg : "",
-        i.mic ? i.mic.heard : "",
-      ]),
-    ),
-  );
-  return rows.map((r) => r.map(q).join(",")).join("\r\n") + "\r\n";
-}
 function exportJson() {
   const startDate = [...ST.days].sort()[0] || null;
   return backupJson({ state: ST, sessions: SESS, startDate, order: ORDER });
 }
-function exportText() {
-  const ids = unlockedIds(),
-    L = [];
-  L.push(`Rudiment Coach data, exported ${today()}`);
-  L.push(
-    `Sessions: ${ST.sessions} · Minutes: ${ST.minutes} · Daily practice time: ${practiceMinutes()} min · Days practiced: ${ST.days.length} · Unlocked: ${ST.unlocked}/40 · Current focus: ${byId[ORDER[ST.unlocked - 1]].name}`,
-  );
-  L.push("");
-  L.push(
-    "Rudiments (working BPM / fastest clean BPM / sessions / clean ratings / last rating / last practiced):",
-  );
-  ids.forEach((id) => {
-    const r = ST.r[id];
-    L.push(
-      `- #${id} ${byId[id].name}: ${r.bpm} / ${r.best || "-"} / ${r.n} / ${r.clean} / ${RLAB[r.last] || "-"} / ${r.lastDate || "never"}`,
-    );
-  });
-  L.push("");
-  L.push("Session log:");
-  const LS2 = liveSess();
-  if (!LS2.length) L.push("(no sessions yet)");
-  LS2.forEach((x) =>
-    L.push(
-      `${x.date} (${x.mins} min${x.complete ? "" : ", ended early"}): ` +
-        (x.items || [])
-          .map(
-            (i) =>
-              `${byId[i.id].name} ${i.bpm} BPM ${RLAB[i.rating]}${i.note ? " (notes: " + i.note + ")" : ""}${i.mic ? " [" + summaryShort(i.mic) + "]" : ""}`,
-          )
-          .join("; ") +
-        (x.unlocked ? ` · unlocked ${byId[x.unlocked].name}` : ""),
-    ),
-  );
-  if (SESS.length > LS2.length)
-    L.push(
-      `(${SESS.length - LS2.length} archived session(s) are left out above but kept in the raw data.)`,
-    );
-  L.push("");
-  L.push(
-    "Rules: clean (3) = +4 BPM next time, okay (2) = same (+2 if the previous rating was also okay), sloppy (1) = -4 BPM. Next rudiment unlocks after 2 clean ratings on the focus, or 5 sessions ending on okay or better.",
-  );
-  L.push("");
-  L.push(
-    "Mic timing (when on): avg = average offset from the click in ms (+ late, - early), spread = standard deviation, R / L = each hand's average.",
-  );
-  L.push("");
-  L.push("Raw data (JSON):");
-  L.push(JSON.stringify({ state: ST, sessions: SESS }));
-  return L.join("\n");
-}
-/** Saves a file: the share sheet on iPhone (Save to Files), a normal download elsewhere. */
+/** Saves a file: the share sheet on iPhone, a download elsewhere. Resolves to true if handed over. */
 async function doDownload(name, data, type) {
   const msg = $("dataMsg");
   const blob = new Blob([data], { type });
@@ -1648,11 +1245,11 @@ async function doDownload(name, data, type) {
     try {
       await navigator.share({ files: [file] });
       msg.textContent = "Done. Keep the file somewhere safe, like iCloud Drive.";
-      return;
+      return true;
     } catch (e) {
       if (e && e.name === "AbortError") {
         msg.textContent = "Cancelled.";
-        return;
+        return false;
       }
       // sharing failed: fall back to a download
     }
@@ -1667,11 +1264,19 @@ async function doDownload(name, data, type) {
     a.remove();
   }, 4000);
   msg.textContent = "Downloaded " + name + ".";
+  return true;
 }
 $("dlCsv").onclick = () =>
-  doDownload(`rudiment-coach-sessions-${today()}.csv`, exportCsv(), "text/csv");
-$("dlJson").onclick = () =>
-  doDownload(`rudiment-coach-backup-${today()}.json`, exportJson(), "application/json");
+  doDownload(`rudiment-coach-sessions-${today()}.csv`, exportCsv(SESS), "text/csv");
+$("dlJson").onclick = async () => {
+  const sessions = SESS.length;
+  if (
+    !(await doDownload(`rudiment-coach-backup-${today()}.json`, exportJson(), "application/json"))
+  )
+    return;
+  noteBackup(sessions);
+  $("status").innerHTML = statusLine();
+};
 
 // Restore: from a backup file, or the Copy data text of either version.
 let pending = null;
@@ -1740,7 +1345,8 @@ $("restoreGo").onclick = () => {
     const prev = localStorage.getItem(STORE_KEY);
     if (prev) localStorage.setItem(PREV_KEY, prev);
     localStorage.removeItem(RUN_KEY);
-    ST = pending.state;
+    ST = completeState(pending.state);
+    loaded = true;
     SESS = pending.sessions.slice().sort((a, b) => (a.ts || 0) - (b.ts || 0));
     save();
   } catch (e) {
@@ -1755,12 +1361,12 @@ $("restoreGo").onclick = () => {
       (ST.weakHand ? "" : " If one hand needs extra work, set it under Plan settings below."),
   );
   $("weakSel").value = ST.weakHand || "";
-  loaded = true;
-  $("status").textContent = statusLine();
+  noteBackup(SESS.length);
+  $("status").innerHTML = statusLine();
   renderAll();
 };
 $("copyData").onclick = async () => {
-  const t = exportText(),
+  const t = exportText(ST, SESS, today()),
     box = $("copyBox"),
     msg = $("dataMsg");
   try {
@@ -1813,11 +1419,10 @@ initMic({
     if (on) $("oPat").checked = false;
   },
 });
-pulseLoop();
+A.onStart = () => {
+  if (!pulsing) pulseLoop();
+};
 load();
-
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(() => {
-    // offline use just won't be available
-  });
-}
+initUpdates(
+  () => S || unsaved || !$("done").hidden || !$("restoreBox").hidden || MIC.live || libPlaying,
+);

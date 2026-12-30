@@ -175,7 +175,7 @@ function parse(src, u) {
   }
   return {
     ev,
-    beats: t / upb,
+    beats: Math.round((t / upb) * 1e6) / 1e6, // tuplets add up with float error
     abc: `X:1\nL:1/${u}\nM:none\nK:C clef=perc stafflines=1 stem=up\n|:${abc}:|`,
     stick: stick.join(" ").replace(/ {3}/g, "  ·  "),
   };
@@ -244,4 +244,10 @@ const WARM = {
   quarters: { name: "Soft quarter notes", ...parse("R4 L4 R4 L4", 16) },
 };
 
-export { RUD, FAM, TIP, TIP_ID, ORDER, byId, parse, swapRL, handPart, WARM };
+/** Beats per bar for the click: 4, or 3 for the patterns that only fit bars of three. */
+const barBeats = (pat) => (pat && pat.beats % 3 === 0 ? 3 : 4);
+
+/** Beats until both the bar and the pattern start over. */
+const cycleBeats = (pat) => Math.max(barBeats(pat), pat ? pat.beats : 0);
+
+export { RUD, FAM, TIP, TIP_ID, ORDER, byId, parse, swapRL, handPart, barBeats, cycleBeats, WARM };

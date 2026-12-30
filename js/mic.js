@@ -11,7 +11,7 @@
  * Mic settings live in their own storage key; practice progress is never touched here.
  */
 
-import { A, ctxOn, tap, blip } from "./audio.js";
+import { A, ctxOn, tap, blip, placeAt } from "./audio.js";
 import { $, esc, today, fmtDate, sleep } from "./util.js";
 import {
   sdev,
@@ -136,7 +136,14 @@ export async function micOpen() {
     }
     const c = A.ctx;
     if (MIC.workletCtx !== c) {
-      await c.audioWorklet.addModule("mic-worklet.js");
+      try {
+        await c.audioWorklet.addModule("mic-worklet.js");
+      } catch (e) {
+        for (const t of stream.getTracks()) t.stop();
+        A.recording = false;
+        ctxOn();
+        throw e;
+      }
       MIC.workletCtx = c;
     }
     try {
@@ -166,7 +173,7 @@ export async function micOpen() {
     src.connect(hp1).connect(hp2).connect(node).connect(mute).connect(c.destination);
     for (const t of stream.getAudioTracks()) t.onended = () => micClose();
     Object.assign(MIC, {
-      graph: { stream, src, node, mute },
+      graph: { stream, src, node, mute, timer: setInterval(settle, 60) },
       live: true,
       hits: [],
       expected: [],
@@ -184,6 +191,7 @@ export async function micOpen() {
 export function micClose() {
   if (!MIC.live) return;
   const g = MIC.graph;
+  clearInterval(g.timer);
   MIC.live = false;
   MIC.graph = null;
   MIC.hits = [];
@@ -239,8 +247,10 @@ async function listDevices() {
 // ---------- Matching hits to the pattern's notes ----------
 
 /** Hooked into the metronome: every pattern note it schedules becomes an expected note. */
-function expectNote(t, e) {
+function expectNote(t, e, rel) {
   if (!MIC.live || !MIC.step) return;
+  const { hand } = placeAt(rel);
+  if (hand && hand !== e.h) return; // one-hand bars: the other hand's notes aren't played
   const spacing = (noteSpacing(A.pat, e) * 60) / A.bpm;
   MIC.expected.push({
     t,
@@ -265,6 +275,7 @@ export function micPause() {
 }
 
 function record(note, ms) {
+  if (ms != null) ms = Math.round(ms * 10) / 10; // keeps the saved tally small
   addToTally(MIC.step, note.h, ms, note.tricky);
   const s = getSession();
   if (s && s.plan[s.bi].kind === "rud") {
@@ -405,7 +416,11 @@ export function micEnsure() {
   if (!micActive() || MIC.live) return;
   MIC.error = "";
   micOpen()
-    .then(micDraw)
+    .then(() => {
+      // The session may have ended while the permission question was open.
+      if (!getSession() || !micActive()) micClose();
+      micDraw();
+    })
     .catch((e) => {
       MIC.error = errorText(e);
       micDraw();
@@ -616,7 +631,6 @@ export function initMic({ session, phase, onToggle }) {
   getPhase = phase;
   A.onNote = expectNote;
   A.onClick = noteClick;
-  setInterval(settle, 60);
 
   $("oMic").onclick = () => {
     MIC.want = !MIC.want;

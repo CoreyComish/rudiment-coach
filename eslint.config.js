@@ -30,7 +30,11 @@ export default [
     },
   },
   {
-    files: ["test/**/*.js", "eslint.config.js"],
+    files: ["test/**/*.js", "scripts/**/*.js", "*.config.js"],
     languageOptions: { sourceType: "module", globals: { ...globals.node } },
+  },
+  {
+    files: ["test/e2e/*.spec.js"],
+    languageOptions: { globals: { ...globals.browser } }, // for page.evaluate
   },
 ];

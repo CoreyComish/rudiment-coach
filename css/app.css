@@ -200,6 +200,9 @@ nav a[aria-current] {
   margin: 0 0 12px;
   color: #9d9da6;
 }
+#status a {
+  color: #fff;
+}
 @media (max-width: 600px) {
   header h1 {
     font-size: 44px;
