@@ -5,11 +5,13 @@
  * Data format (unchanged from the artifact version, so backups move both ways):
  *   localStorage "rudiment-coach-v1" = {state, sessions}
  *   state   = {v, unlocked, r:{id:{bpm,best,n,clean,last,lastDate}}, sessions, minutes, days[], archive?}
- *   session = {date, ts, mins, complete, items:[{id,bpm,rating,top,note?,mic?}], unlocked, archived?}
+ *   session = {date, ts, mins, complete, items:[{id,bpm,rating,top,note?,mic?,adj?}], unlocked, archived?}
  */
 
 export const STORE_KEY = "rudiment-coach-v1";
 export const RUN_KEY = "rudiment-coach-run";
+/** When the last backup file was saved: {at: ISO time, sessions: how many it held}. */
+export const BACKUP_KEY = "rudiment-coach-backup";
 /** The data that was on this device before the last restore, kept as a safety net. */
 export const PREV_KEY = "rudiment-coach-v1-before-restore";
 
@@ -103,6 +105,8 @@ export function parseBackup(text) {
       }
     }
   }
+  if (!isObj(obj) && text.includes("Raw data left out"))
+    throw new Error("That text is a summary only. Restore from a backup file instead.");
   if (!isObj(obj))
     throw new Error(
       "Couldn't find Rudiment Coach data in that. Paste the whole Copy data text, or choose a backup file.",

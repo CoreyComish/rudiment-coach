@@ -7,6 +7,7 @@
  */
 
 import { $ } from "./util.js";
+import { barBeats } from "./rudiments.js";
 
 export const A = {
   ctx: null,
@@ -16,6 +17,8 @@ export const A = {
   onNote: null,
   /** Called with the time of every click the scheduler plays. */
   onClick: null,
+  /** Called when the metronome starts. */
+  onStart: null,
   on: false,
   bpm: 60,
   aT: 0,
@@ -124,8 +127,10 @@ export function mStart(bpm, pat, ci, segs, off) {
   A.idx = 0;
   A.segs = segs || null;
   A.off = off || 0;
+  A.base = pat;
   A.pat = (A.segs && segAt(A.segs, A.off).seg.pat) || pat;
   A.on = true;
+  if (A.onStart) A.onStart();
   A.iv = setInterval(tick, 25);
   tick();
 }
@@ -133,7 +138,7 @@ function soundCheck() {
   const t = $("toast");
   if (A.on && A.ctx && A.ctx.state !== "running") {
     t.textContent =
-      "No sound? The audio is still blocked. Tap Pause and then Resume (or tap Hear it again), and check your volume.";
+      "No sound? The audio is still blocked. Tap Pause and then Play (or tap Hear it again), and check your volume.";
     t.hidden = false;
     clearTimeout(t._h);
     t._h = setTimeout(() => (t.hidden = true), 7000);
@@ -158,11 +163,6 @@ export function mBpm(b) {
   A.aB = A.sched;
   A.bpm = b;
 }
-export function mPat(p) {
-  A.pat = p;
-  A.cyc = Math.ceil(A.sched - 1e-9);
-  A.idx = 0;
-}
 // Segments: timed cues inside a step (hands separately, dynamics, rudiment switches). pb = beats played in this step.
 export function segAt(sg, pb) {
   const L = sg.list,
@@ -180,7 +180,21 @@ export const segLv = (a) => {
   const s = a.seg;
   return s.lv != null ? s.lv : s.from + (s.to - s.from) * Math.min(1, a.into / s.n);
 };
-export const gapOff = (rel) => A.gap && rel >= 0 && Math.floor(rel / 4 + 1e-9) % 2 === 1;
+/** Where beat `rel` of the step falls: the pattern being played and the beats since it began. */
+export function placeAt(rel) {
+  const beat = rel + 1e-6; // tuplets and tempo changes leave float error
+  if (!A.segs) return { pat: A.base, into: beat };
+  const { seg, into } = segAt(A.segs, A.off + beat);
+  return { pat: seg.pat || A.base, into, hand: seg.hand };
+}
+/** True on the first beat of a bar (bars follow the pattern: 4 beats, or 3). */
+export function isDownbeat(rel) {
+  const { pat, into } = placeAt(rel);
+  return Math.floor(into) % barBeats(pat) === 0;
+}
+/** Gap click: one bar with the click, one bar silent. */
+export const gapOff = (rel) =>
+  A.gap && rel >= 0 && Math.floor(rel / barBeats(A.base) + 1e-9) % 2 === 1;
 export const dynAt = (rel) =>
   A.segs && A.segs.dyn ? 0.15 + 0.85 * segLv(segAt(A.segs, A.off + rel)) : 1;
 function click(t, level) {
@@ -196,8 +210,7 @@ function tick() {
       whole = Math.abs(b - Math.round(b)) < 1e-6;
     if (rel < 0) {
       if (whole) click(tOf(b), Math.round(b) === 0 ? 2 : 1);
-    } else if (A.click && !gapOff(rel))
-      click(tOf(b), whole ? (Math.round(rel) % 4 === 0 ? 2 : 1) : 0);
+    } else if (A.click && !gapOff(rel)) click(tOf(b), whole ? (isDownbeat(rel) ? 2 : 1) : 0);
     A.next = Math.round((A.next + (rel < 0 ? 1 : 1 / A.sub)) * 1e6) / 1e6;
   }
   if (A.pat && A.pat.ev.length) {
