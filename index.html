@@ -31,7 +31,30 @@
     <header>
       <div class="wrap">
         <div>
-          <h1 class="display">Rudiment Coach</h1>
+          <h1 id="appTitle">
+            <!-- The Home Screen icon's drum, without its background. -->
+            <svg viewBox="68 68 376 376" aria-hidden="true">
+              <defs>
+                <linearGradient id="titleRim" x2="0" y2="1">
+                  <stop stop-color="#fff" />
+                  <stop offset=".5" stop-color="#cfd3da" />
+                  <stop offset="1" stop-color="#8b9099" />
+                </linearGradient>
+                <g id="titleStick" fill="#f2cd92">
+                  <ellipse cy="15" rx="11" ry="17" />
+                  <path d="M-6 26-13 90V488q0 10 13 10t13-10V90L6 26z" />
+                </g>
+              </defs>
+              <use href="#titleStick" transform="translate(80 80) rotate(-45) scale(1.35 1)" />
+              <use href="#titleStick" transform="translate(432 80) rotate(45) scale(1.35 1)" />
+              <circle cx="256" cy="256" r="166" />
+              <circle cx="256" cy="256" r="158" fill="url(#titleRim)" />
+              <circle cx="256" cy="256" r="138" />
+              <circle cx="256" cy="256" r="133" fill="#f0f1f3" />
+              <text x="256" y="322" text-anchor="middle">RC</text>
+            </svg>
+            <span>Rudiment<br />Coach</span>
+          </h1>
           <p id="sub">Daily practice on the pad · the 40 PAS rudiments</p>
           <p id="status">Loading your progress…</p>
         </div>
