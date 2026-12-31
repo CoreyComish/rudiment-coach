@@ -161,16 +161,25 @@ header .wrap {
   padding-top: 20px;
   padding-bottom: 0;
 }
-header h1 {
-  font-size: 58px;
-  font-weight: 900;
-  letter-spacing: 0.03em;
-  padding-bottom: 4px;
-  background: linear-gradient(180deg, #fff 0%, #c9ced6 45%, #6f747c 52%, #e9ecf0 70%, #9aa0a8 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 2px 0 #7a0c1b);
+#appTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  margin-bottom: 8px;
+  font-size: 39px;
+  font-weight: 700;
+  line-height: 0.88;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+#appTitle svg {
+  flex: none;
+  width: 1.6em;
+  height: 1.6em;
+}
+#appTitle text {
+  font: 900 186px "Big Shoulders Display";
+  letter-spacing: 0;
 }
 header p {
   margin: 4px 0 12px;
@@ -204,9 +213,6 @@ nav a[aria-current] {
   color: #fff;
 }
 @media (max-width: 600px) {
-  header h1 {
-    font-size: 44px;
-  }
   header .wrap {
     padding-top: 14px;
   }

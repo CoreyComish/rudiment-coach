@@ -6,7 +6,7 @@
  * VERSION and FILES are generated: run `npm run sw` after changing any file of the app.
  */
 // <generated>
-const VERSION = "7514b98021ab";
+const VERSION = "9c289b43696e";
 const FILES = [
   "index.html",
   "manifest.webmanifest",
