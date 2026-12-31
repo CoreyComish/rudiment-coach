@@ -296,6 +296,9 @@ main.wrap {
   gap: 12px;
   align-items: center;
 }
+.start {
+  margin-top: 14px;
+}
 .go .primary {
   font-size: 19px;
   min-height: 54px;
@@ -1192,7 +1195,8 @@ body:has(#run:not([hidden])) #v-today {
 #rInfo.cut {
   cursor: pointer;
 }
-#howAll {
+#howAll,
+#endAsk {
   width: min(560px, calc(100% - 28px));
   max-height: calc(100dvh - 40px);
   padding: 16px;
@@ -1202,10 +1206,12 @@ body:has(#run:not([hidden])) #v-today {
   background: var(--panel);
   color: var(--ink);
 }
-#howAll::backdrop {
+#howAll::backdrop,
+#endAsk::backdrop {
   background: rgb(0 0 0 / 70%);
 }
-#howAllTitle {
+#howAllTitle,
+#endAskTitle {
   margin: 0 0 10px;
   font-size: 22px;
 }

@@ -75,8 +75,8 @@ test("a whole session saves its ratings and sets the next tempos", async ({ page
     note: "felt good",
     adj: -4,
   });
-  expect(state.r[16].bpm).toBe(66);
-  expect(sessions[1].items.map((i) => state.r[i.id].bpm - i.bpm)).toEqual([4, 2, -4]);
+  expect(state.r[16].bpm).toBe(62); // clean at 58, so +4 from there
+  expect(sessions[1].items.map((i) => state.r[i.id].bpm - i.bpm)).toEqual([0, 2, -4]);
   expect(await store(page, "rudiment-coach-run")).toBeNull();
   await page.locator("#doneOk").click();
   await expect(page.locator("#dayTitle")).toContainText("Tomorrow · Day 3");
@@ -146,6 +146,60 @@ test("restore brings progress back and clears the backup reminder", async ({ pag
   await page.evaluate(() => localStorage.removeItem("rudiment-coach-backup"));
   await page.reload();
   await expect(page.locator("#status")).toContainText("6 sessions aren't in a backup yet");
+});
+
+test("a session saved for another plan isn't resumed, but its ratings are kept", async ({
+  page,
+}) => {
+  const run = {
+    date: day(),
+    at: Date.now(),
+    bi: 2,
+    pi: 0,
+    left: 60,
+    elapsed: 840,
+    ratings: { 1: { id: 16, bpm: 62, rating: 3, top: 62 } },
+    mins: 30,
+    plan: "older version",
+  };
+  await open(page, { "rudiment-coach-v1": progress(), "rudiment-coach-run": run });
+  await page.locator("#startBtn").click();
+  await expect(page.locator("#rTitle")).toHaveText("Warm-up");
+  expect((await store(page)).sessions[1].items).toEqual([run.ratings[1]]);
+});
+
+test("a step can be heard before it's played", async ({ page }) => {
+  await open(page, { "rudiment-coach-v1": progress() });
+  await page.locator("#startBtn").click();
+  const hear = page.locator("#bBack");
+  await expect(hear).toHaveText("Hear it");
+  await hear.click();
+  await expect(hear).toHaveText("Stop");
+  await expect(page.locator("#rPaused")).toContainText("Listen first");
+  await page.waitForTimeout(1200);
+  await expect(page.locator("#rClock")).toHaveText("2:00");
+  await page.locator("#bPause").click(); // straight from listening to playing
+  await expect(page.locator("#bpmWord")).toHaveText("count-in");
+  await expect(hear).toHaveText("Restart");
+  await expect(page.locator("#rClock")).toHaveText(/1:5\d/, { timeout: 10000 });
+});
+
+test("End asks first", async ({ page }) => {
+  await open(page, { "rudiment-coach-v1": progress() });
+  await page.locator("#startBtn").click();
+  await page.locator("#bEnd").click();
+  await page.locator("#endNo").click();
+  await expect(page.locator("#run")).toBeVisible();
+  await page.locator("#bEnd").click();
+  await page.locator("#endYes").click();
+  await expect(page.locator("#doneTitle")).toHaveText("Session ended");
+});
+
+test("the last rating and note come back with the plan", async ({ page }) => {
+  const data = progress();
+  data.sessions[0].items = [{ id: 16, bpm: 62, rating: 2, top: 0, note: "taps <too> loud" }];
+  await open(page, { "rudiment-coach-v1": data });
+  await expect(page.locator("#plan")).toContainText("Last time: Okay · “taps <too> loud”");
 });
 
 test("the metronome counts in, then runs the step", async ({ page }) => {

@@ -50,13 +50,13 @@
           <h2 id="dayTitle" class="display" style="font-size: 40px">Today's session</h2>
           <p class="mute" id="dayMeta"></p>
           <div class="timeline" id="tl"></div>
-          <div class="plan" id="plan"></div>
-          <div class="go">
+          <div class="go start">
             <button class="primary" id="startBtn" disabled>Start session</button
             ><span class="mute small" id="startNote"
               >Set your pad down and grab your sticks. Sound on.</span
             >
           </div>
+          <div class="plan" id="plan"></div>
         </div>
 
         <div id="run" hidden>
@@ -136,12 +136,25 @@
           <button class="primary" id="howAllClose">Close</button>
         </dialog>
 
+        <dialog id="endAsk" aria-labelledby="endAskTitle">
+          <h3 id="endAskTitle">End this session?</h3>
+          <p>
+            Blocks you've rated are saved. To carry on later today, keep the session and close the
+            app instead.
+          </p>
+          <div class="go">
+            <button class="primary" id="endNo">Keep practicing</button
+            ><button id="endYes">End session</button>
+          </div>
+        </dialog>
+
         <div id="rate" class="card" hidden>
           <div class="num mute" id="rateBlk"></div>
           <h2 id="rateTitle">How did it go?</h2>
           <p class="mute rate-rules">
-            Rate the whole block as strictly as you like. Clean raises the tempo 4 BPM next time.
-            Okay keeps it, and two okays in a row nudge it up 2. Sloppy drops it 4.
+            Judge how it sounded at <b><span id="rateTempo"></span> BPM</b>, not at the fastest
+            step. Clean means you could do it again right now. Next time: clean goes up 4 BPM, two
+            okays in a row go up 2, sloppy goes down 4.
           </p>
           <div id="rateMicBox" class="micsum mic-only" hidden>
             <p id="rateMic" style="margin: 0"></p>
@@ -218,8 +231,8 @@
             <span id="minVal">30 min</span></label
           >
           <p class="mute small" style="margin: 8px 0 0">
-            Under 18 minutes the plan drops both review blocks, and under 25 minutes it keeps one.
-            Every step grows or shrinks to fit.
+            Under 25 minutes there's one review rudiment, from 25 there are two, and from 45 there
+            are four. Under 18 minutes the plan also has fewer steps.
           </p>
           <label class="small slider" for="weakSel"
             >Extra practice for a weaker hand

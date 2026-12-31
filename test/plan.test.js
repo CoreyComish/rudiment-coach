@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePlan } from "../js/plan.js";
+import { makePlan, planKey } from "../js/plan.js";
 import { freshState, completeState } from "../js/progress.js";
 import { ORDER, barBeats, cycleBeats, byId } from "../js/rudiments.js";
 
@@ -10,13 +10,12 @@ const steps = (plan) => plan.flatMap((b) => b.phases);
 
 test("every point of the learning order gives a complete plan close to the chosen time", () => {
   for (let unlocked = 1; unlocked <= 40; unlocked++) {
-    for (const dailyMinutes of [10, 20, 30, 60]) {
+    for (const dailyMinutes of [10, 15, 20, 30, 45, 60]) {
       for (const weakHand of [undefined, "L", "R"]) {
         const plan = makePlan(at(unlocked, { dailyMinutes, weakHand }), DATE);
         const minutes = plan.reduce((a, b) => a + b.secs, 0) / 60;
         const label = `${unlocked} unlocked, ${dailyMinutes} min, ${weakHand}`;
-        if (dailyMinutes >= 20 && unlocked > 2)
-          assert.ok(Math.abs(minutes - dailyMinutes) <= 3, `${label}: ${minutes}`);
+        if (unlocked > 4) assert.ok(Math.abs(minutes - dailyMinutes) <= 3, `${label}: ${minutes}`);
         assert.equal(plan.find((b) => b.kind === "rud").id, ORDER[unlocked - 1], label);
         for (const p of steps(plan)) {
           assert.ok(p.secs >= 30, label);
@@ -37,6 +36,31 @@ test("reviews go to the most neglected and lowest rated rudiments", () => {
     reviews.map((b) => b.id),
     [ORDER[1], ORDER[3]],
   );
+});
+
+test("every length reviews older rudiments, and longer sessions review more", () => {
+  const reviews = (dailyMinutes) =>
+    makePlan(at(6, { dailyMinutes }), DATE).filter((b) => b.role === "Review").length;
+  assert.deepEqual([10, 20, 30, 45, 60].map(reviews), [1, 1, 2, 4, 4]);
+  const short = steps(makePlan(at(6, { dailyMinutes: 10, weakHand: "L" }), DATE));
+  assert.ok(short.length <= 11, `${short.length} steps in 10 minutes`);
+});
+
+test("review work alternates from session to session", () => {
+  const key = (sessions) => planKey(makePlan(at(3, { sessions }), DATE));
+  assert.notEqual(key(0), key(1));
+  assert.equal(key(0), key(2));
+});
+
+test("the ladder stops at the working tempo on a first day or after a sloppy one", () => {
+  const top = (r) => {
+    const state = at(5);
+    Object.assign(state.r[ORDER[4]], { bpm: 70, ...r });
+    return Math.max(...steps(makePlan(state, DATE)).find((p) => p.steps).steps);
+  };
+  assert.equal(top({ n: 0 }), 70);
+  assert.equal(top({ n: 2, last: 1 }), 70);
+  assert.equal(top({ n: 2, last: 2 }), 74);
 });
 
 test("timed cues always change where both the bar and the pattern start over", () => {

@@ -248,7 +248,7 @@ async function listDevices() {
 
 /** Hooked into the metronome: every pattern note it schedules becomes an expected note. */
 function expectNote(t, e, rel) {
-  if (!MIC.live || !MIC.step) return;
+  if (!MIC.live || !MIC.step || A.demo) return;
   const { hand } = placeAt(rel);
   if (hand && hand !== e.h) return; // one-hand bars: the other hand's notes aren't played
   const spacing = (noteSpacing(A.pat, e) * 60) / A.bpm;

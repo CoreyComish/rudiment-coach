@@ -5,7 +5,7 @@
  */
 
 import { ORDER, byId } from "./rudiments.js";
-import { clampB, dstr, pdate } from "./util.js";
+import { clampB, daysBetween, dstr, pdate } from "./util.js";
 
 export const RLAB = ["", "Sloppy", "Okay", "Clean"];
 
@@ -50,11 +50,41 @@ export function practiceMinutes(state) {
   return m >= 10 && m <= 60 ? Math.round(m / 5) * 5 : 30;
 }
 
-/** Next working tempo: clean +4; okay +0, or +2 after another okay; sloppy -4 (floor 40). */
-export function nextBpm(bpm, rating, previous) {
-  if (rating === 3) return clampB(bpm + 4);
-  if (rating === 2) return clampB(previous === 2 ? bpm + 2 : bpm);
-  return clampB(Math.max(40, bpm - 4));
+/**
+ * Next working tempo: clean +4; okay +0, or +2 after another okay; sloppy -4 (floor 40).
+ * If the player moved the tempo off the plan (`adj`), it follows what they really played:
+ * slowing down lowers the starting point, and speeding up raises it only if it was clean.
+ */
+export function nextBpm(bpm, rating, previous, adj = 0) {
+  const played = clampB(bpm + adj);
+  const from = Math.min(bpm, played);
+  if (rating === 3) return clampB(Math.max(from + 4, played));
+  if (rating === 2) return clampB(previous === 2 ? from + 2 : from);
+  const slower = adj > 0 ? Math.min(bpm, played - 4) : played - 4;
+  return clampB(Math.max(Math.min(40, from), slower));
+}
+
+/** Good enough to move on: 2 clean ratings, or 5 sessions with the last one okay or better. */
+const learned = (r) => r.clean >= 2 || (r.n >= 5 && r.last >= 2);
+
+/** How much of the full wait a rudiment gets before its next review, by last rating. */
+const WAIT = { 1: 0.25, 2: 0.5, 3: 1 };
+/**
+ * How overdue a rudiment is for review: days since it was played, over the days it can wait.
+ * The wait grows by a day each time it's practiced (up to 8) and shrinks after a weak rating,
+ * so new and shaky rudiments come back soon and solid ones rarely.
+ */
+export function need(r, date) {
+  const gap = r.lastDate ? daysBetween(r.lastDate, date) : 30;
+  return (gap + 0.5) / (Math.max(1, Math.min(8, r.n)) * (WAIT[r.last] || 0.5));
+}
+
+/** The focus rudiment: the newest one, or the most overdue once all 40 are learned. */
+export function focusId(state, date) {
+  const ids = unlockedIds(state);
+  const newest = ids[ids.length - 1];
+  if (ids.length < ORDER.length || !learned(state.r[newest])) return newest;
+  return ids.reduce((a, b) => (need(state.r[b], date) > need(state.r[a], date) ? b : a));
 }
 
 /**
@@ -72,11 +102,11 @@ export function recordSession(state, sessions, { date, ts, mins, complete, items
     r.last = it.rating;
     r.lastDate = date;
     if (it.rating === 3) r.clean++;
-    r.bpm = nextBpm(r.bpm, it.rating, previous);
+    r.bpm = nextBpm(r.bpm, it.rating, previous, it.adj);
     r.best = Math.max(r.best || 0, it.top || 0);
   }
   let unlocked = null;
-  if (state.unlocked < ORDER.length && (focus.clean >= 2 || (focus.n >= 5 && focus.last >= 2))) {
+  if (state.unlocked < ORDER.length && learned(focus)) {
     unlocked = ORDER[state.unlocked];
     state.unlocked++;
     state.r[unlocked] = state.r[unlocked] || newR(unlocked);

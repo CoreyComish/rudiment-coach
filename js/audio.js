@@ -19,6 +19,8 @@ export const A = {
   onClick: null,
   /** Called when the metronome starts. */
   onStart: null,
+  /** True while the pattern only plays as an example, so nobody is expected to play along. */
+  demo: false,
   on: false,
   bpm: 60,
   aT: 0,
