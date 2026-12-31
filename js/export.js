@@ -1,7 +1,7 @@
 /** Text exports of the saved progress: the CSV spreadsheet and the "Copy data" text. */
 
-import { ORDER, byId } from "./rudiments.js";
-import { unlockedIds, practiceMinutes, liveSessions, RLAB } from "./progress.js";
+import { byId } from "./rudiments.js";
+import { unlockedIds, practiceMinutes, liveSessions, focusId, RLAB } from "./progress.js";
 import { summaryShort } from "./timing.js";
 
 export function exportCsv(SESS) {
@@ -69,7 +69,7 @@ export function exportText(ST, SESS, date) {
     L = [];
   L.push(`Rudiment Coach data, exported ${date}`);
   L.push(
-    `Sessions: ${ST.sessions} · Minutes: ${ST.minutes} · Daily practice time: ${practiceMinutes(ST)} min · Days practiced: ${ST.days.length} · Unlocked: ${ST.unlocked}/40 · Current focus: ${byId[ORDER[ST.unlocked - 1]].name}`,
+    `Sessions: ${ST.sessions} · Minutes: ${ST.minutes} · Daily practice time: ${practiceMinutes(ST)} min · Days practiced: ${ST.days.length} · Unlocked: ${ST.unlocked}/40 · Current focus: ${byId[focusId(ST, date)].name}`,
   );
   L.push("");
   L.push(
@@ -105,7 +105,7 @@ export function exportText(ST, SESS, date) {
     );
   L.push("");
   L.push(
-    "Rules: clean (3) = +4 BPM next time, okay (2) = same (+2 if the previous rating was also okay), sloppy (1) = -4 BPM. Next rudiment unlocks after 2 clean ratings on the focus, or 5 sessions ending on okay or better.",
+    "Rules: clean (3) = +4 BPM next time, okay (2) = same (+2 if the previous rating was also okay), sloppy (1) = -4 BPM, counted from the tempo really played if it was nudged down, or nudged up and clean. Next rudiment unlocks after 2 clean ratings on the focus, or 5 sessions ending on okay or better.",
   );
   L.push("");
   L.push(

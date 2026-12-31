@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RUD, ORDER, byId, parse, handPart } from "../js/rudiments.js";
+import { RUD, ORDER, byId, parse, handPart, countOf } from "../js/rudiments.js";
 
 test("all 40 rudiments are defined and in the learning order once", () => {
   assert.equal(RUD.length, 40);
@@ -17,6 +17,21 @@ test("every pattern parses to whole beats with notes inside the pattern", () => 
     assert.ok(Math.abs(o.beats - Math.round(o.beats)) < 1e-9, `${o.name}: ${o.beats} beats`);
     for (const e of o.ev) assert.ok(e.b >= 0 && e.b < o.beats, o.name);
   }
+});
+
+test("patterns are counted in 16ths, triplets or sextuplets", () => {
+  const counts = {
+    16: "1 e & a 2 e & a",
+    20: "1 & 2 &",
+    21: "1 trip let 2 trip let",
+    30: "1 trip let 2 trip let",
+    2: "1 trip let & 2 trip let &",
+    7: "1 e & 2 e &",
+    36: "1 & a 2 e & 3 e & a",
+    39: "1 & trip let 2 & 3 trip let &",
+  };
+  for (const [id, count] of Object.entries(counts)) assert.equal(countOf(byId[id]), count, id);
+  for (const id of ORDER) assert.match(countOf(byId[id]), /^1 .*2/, byId[id].name);
 });
 
 test("mirrored patterns swap every hand", () => {

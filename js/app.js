@@ -6,8 +6,8 @@
  * (plan.js), audio, mic timing, exports and backups live in their own modules.
  */
 
-import { RUD, FAM, TIP, TIP_ID, ORDER, byId, barBeats, cycleBeats } from "./rudiments.js";
-import { makePlan } from "./plan.js";
+import { RUD, FAM, TIP, TIP_ID, ORDER, byId, barBeats, cycleBeats, countOf } from "./rudiments.js";
+import { makePlan, planKey } from "./plan.js";
 import {
   RLAB,
   freshState,
@@ -15,6 +15,7 @@ import {
   unlockedIds,
   liveSessions,
   practiceMinutes,
+  focusId,
   recordSession,
   streak,
 } from "./progress.js";
@@ -587,6 +588,7 @@ function saveRun() {
         rate: !$("rate").hidden,
         mins: practiceMinutes(ST),
         weak: ST.weakHand || "",
+        plan: planKey(S.plan),
         micB: S.micB,
       }),
     );
@@ -617,7 +619,8 @@ function savedRun() {
   const samePlan =
     r &&
     (r.mins || 30) === practiceMinutes(ST) &&
-    (r.weak == null || r.weak === (ST.weakHand || ""));
+    (r.weak == null || r.weak === (ST.weakHand || "")) &&
+    r.plan === planKey(makePlan(ST, r.date));
   return samePlan && canResume(r) ? r : null;
 }
 function pausedText(p) {
@@ -625,8 +628,33 @@ function pausedText(p) {
     return p.bpm ? "Ready? Tap Play for a 4-beat count-in." : "Ready? Tap Play to start the timer.";
   return p.bpm ? "Paused. Tap Play for a 4-beat count-in." : "Paused. Tap Play when you're ready.";
 }
+/** An untouched step with music can be heard before it's played; later the button restarts it. */
+const canHear = () => {
+  const c = cur();
+  return !S.running && !!c.bpm && S.left >= c.secs - 0.05;
+};
+function drawHear() {
+  $("bBack").textContent = A.demo ? "Stop" : canHear() ? "Hear it" : "Restart";
+  $("rPaused").textContent = A.demo ? "Listen first, then tap Play to join in." : pausedText(cur());
+}
+function stopDemo() {
+  if (!A.demo) return;
+  A.demo = false;
+  A.play = $("oPat").checked && !micActive();
+  A.gap = !!cur().gap;
+  mStop();
+}
+/** Plays the step's music with the click, without running the step. */
+function startDemo() {
+  const c = cur();
+  A.demo = A.play = true;
+  A.gap = false;
+  mStart(phaseBpm(c, 0), S.curPat || c.pat);
+  drawHear();
+}
 function setPaused(p) {
   if (!S) return;
+  stopDemo();
   S.running = !p;
   S.last = performance.now();
   $("bPause").textContent = p ? "Play" : "Pause";
@@ -639,7 +667,6 @@ function setPaused(p) {
     saveRun();
     $("rClock").textContent = mmss(S.left);
     if (c.bpm) $("bpmWord").textContent = "BPM";
-    $("rPaused").textContent = pausedText(c);
   } else {
     S.endAt = null;
     micEnsure();
@@ -653,6 +680,7 @@ function setPaused(p) {
     }
     lockScreen();
   }
+  drawHear();
 }
 /** Beats to resume from: back to the last point where the bar and the pattern both start. */
 function wholeBars(p, pb) {
@@ -701,6 +729,7 @@ function enterPhase() {
   S.cueNx = null;
   S.envFor = null;
   if (S.pi === 0) S.adj = 0;
+  stopDemo();
   A.gap = !!p.gap;
   A.click = !!p.bpm;
   mStop();
@@ -720,6 +749,9 @@ function enterPhase() {
   S.how =
     p.how +
     (blk.kind === "rud" && S.pi === 0 ? " " + (TIP_ID[blk.id] || TIP[byId[blk.id].fam]) : "");
+  // Extras go on the block's first step without a guide, which has room for them.
+  if (blk.kind === "rud" && p === blk.phases.find((q) => !q.segs))
+    S.how = [`Count: ${countOf(p.pat)}.`, S.how, lastNote(blk.id)].filter(Boolean).join(" ");
   if (Array.isArray(p.how))
     $("rHow").innerHTML = `<ol>${p.how.map((step) => `<li>${esc(step)}</li>`).join("")}</ol>`;
   $("rSteps").innerHTML = p.steps
@@ -752,6 +784,16 @@ function enterPhase() {
   fitKey = "";
   fitRun();
 }
+/** The last time a rudiment was rated, if ever. */
+const lastItem = (id) =>
+  liveSess()
+    .flatMap((s) => s.items || [])
+    .findLast((i) => i.id === id);
+function lastNote(id) {
+  const note = lastItem(id)?.note;
+  return note ? `Your last note: “${shorten(note, 120)}”` : "";
+}
+const shorten = (s, n) => (s.length > n ? s.slice(0, n).trimEnd() + "…" : s);
 function showBpm() {
   const p = cur(),
     b = phaseBpm(p, p.secs - S.left);
@@ -836,11 +878,14 @@ function advanceBlock() {
 }
 let pick = 0;
 function showRate() {
-  const blk = S.plan[S.bi];
+  const blk = S.plan[S.bi],
+    played = clampB(blk.bpm + S.adj);
+  stopDemo();
   $("run").hidden = true;
   $("rate").hidden = false;
   pick = 0;
-  $("rateBlk").textContent = blk.role + " · tempo " + blk.bpm + " BPM";
+  $("rateBlk").textContent = blk.role + " · working tempo " + played + " BPM";
+  $("rateTempo").textContent = played;
   $("rateTitle").textContent = "How did " + blk.title + " go?";
   [...$("rbtns").children].forEach((b) => b.setAttribute("aria-pressed", "false"));
   $("noteIn").value = "";
@@ -862,7 +907,7 @@ $("rbtns").addEventListener("click", (e) => {
   $("rateMicSkip").checked = pick === 3 && looksOff(summarize(S.micB && S.micB[S.bi]));
   $("rateGo").disabled = false;
 });
-// top (fastest clean BPM): a clean rating logs the block's working tempo, or less if it was turned down.
+// top (fastest clean BPM): a clean rating logs the block's working tempo as it was played.
 // adj: how far the player moved the tempo off the plan with the - and + buttons.
 $("rateGo").onclick = () => {
   const blk = S.plan[S.bi],
@@ -871,7 +916,7 @@ $("rateGo").onclick = () => {
       id: blk.id,
       bpm: blk.bpm,
       rating: pick,
-      top: pick === 3 ? Math.min(blk.bpm, clampB(blk.bpm + S.adj)) : 0,
+      top: pick === 3 ? clampB(blk.bpm + S.adj) : 0,
     };
   if (note) it.note = note;
   if (S.adj) it.adj = S.adj;
@@ -895,6 +940,8 @@ $("bSkip").onclick = () => {
 };
 $("bBack").onclick = () => {
   if (!S) return;
+  if (A.demo) return setPaused(true);
+  if (canHear()) return startDemo();
   S.left = cur().secs;
   S.pb = 0;
   S.endAt = null;
@@ -905,6 +952,13 @@ $("bBack").onclick = () => {
   if (cur().segs) drawCue(cur(), 0);
 };
 $("bEnd").onclick = () => {
+  if (!S) return;
+  setPaused(true);
+  $("endAsk").showModal();
+};
+$("endNo").onclick = () => $("endAsk").close();
+$("endYes").onclick = () => {
+  $("endAsk").close();
   if (!S) return;
   const blk = S.plan[S.bi];
   if (blk.kind === "rud" && S.pi > 0 && !S.ratings[S.bi]) {
@@ -934,6 +988,7 @@ $("oSub").onchange = (e) => {
 };
 
 function finish(complete) {
+  stopDemo();
   clearInterval(S.iv);
   mStop();
   micClose();
@@ -1007,6 +1062,13 @@ $("startBtn").onclick = () => {
 };
 
 // ---------- Render: today ----------
+/** Last rating and note for a plan card. */
+function lastTime(id) {
+  const it = lastItem(id);
+  if (!it) return "";
+  const note = it.note ? ` · “${esc(shorten(it.note, 120))}”` : "";
+  return `<div class="small mute">Last time: ${RLAB[it.rating]}${note}</div>`;
+}
 function renderToday() {
   const t = (shownDate = today()),
     done = ST.days.includes(t);
@@ -1043,7 +1105,7 @@ function renderToday() {
   }
   $("dayTitle").textContent =
     (done ? "Tomorrow · Day " + (dayN + 1) : "Day " + dayN) + ` · ${practiceMinutes(ST)} minutes`;
-  const f = ORDER[ST.unlocked - 1];
+  const f = focusId(ST, t);
   $("dayMeta").textContent =
     `${ST.unlocked} of 40 rudiments unlocked · current focus: ${byId[f].name}`;
   $("tl").innerHTML = plan
@@ -1055,7 +1117,7 @@ function renderToday() {
   $("plan").innerHTML = plan
     .map(
       (b) =>
-        `<div class="blk ${b.kind === "rud" ? "r" : ""}"><div class="num">${Math.round(b.secs / 60)} min${b.kind === "rud" ? " · " + esc(b.role) : ""}</div><h3>${esc(b.title)}</h3>${b.kind === "rud" ? `<div class="stk">${esc(byId[b.id].stick)}</div><div class="small"><b>${b.bpm} BPM</b> working tempo</div>` : ""}<ul>${b.phases
+        `<div class="blk ${b.kind === "rud" ? "r" : ""}"><div class="num">${Math.round(b.secs / 60)} min${b.kind === "rud" ? " · " + esc(b.role) : ""}</div><h3>${esc(b.title)}</h3>${b.kind === "rud" ? `<div class="stk">${esc(byId[b.id].stick)}</div><div class="small"><b>${b.bpm} BPM</b> working tempo</div>${lastTime(b.id)}` : ""}<ul>${b.phases
           .filter((p) => !p.steps || p.step === 0)
           .map(
             (p) =>
@@ -1104,7 +1166,7 @@ function renderProgress() {
   const sel = $("chSel"),
     prev = sel.value;
   sel.innerHTML = ids.map((id) => `<option value="${id}">${esc(byId[id].name)}</option>`).join("");
-  sel.value = prev && ids.includes(+prev) ? prev : String(ORDER[ST.unlocked - 1]);
+  sel.value = prev && ids.includes(+prev) ? prev : String(focusId(ST, t));
   drawChart();
   const mx = Math.max(120, ...ids.map((id) => Math.max(ST.r[id].bpm, ST.r[id].best || 0))) * 1.05;
   $("bars").innerHTML = ids
@@ -1165,7 +1227,8 @@ ro.observe($("chart"));
 // ---------- Render: library ----------
 let libPlaying = null;
 function renderLib() {
-  const pos = {};
+  const pos = {},
+    focus = focusId(ST, today());
   ORDER.forEach((id, i) => (pos[id] = i));
   $("lib").innerHTML = Object.keys(FAM)
     .map(
@@ -1175,13 +1238,13 @@ function renderLib() {
             const id = r[0],
               st = ST.r[id],
               un = pos[id] < ST.unlocked,
-              isF = id === ORDER[ST.unlocked - 1];
+              isF = id === focus;
             const chip = isF
               ? '<span class="chip f">Focus</span>'
               : un
                 ? `<span class="chip a">${st.bpm} BPM</span>`
                 : `<span class="chip">Unlocks ${ordinal(pos[id] - ST.unlocked + 1)} in line</span>`;
-            return `<details class="ru" data-id="${id}"><summary><span class="num">${id}</span><span><b>${esc(byId[id].name)}</b><br><span class="stk">${esc(byId[id].stick)}</span></span>${chip}</summary><div class="rbody"><div class="notation"></div><p class="small" style="margin:0">${esc(TIP_ID[id] || TIP[f])}</p><div class="go"><button class="hear">Hear it at ${un ? st.bpm : byId[id].start} BPM</button>${un && st.best ? `<span class="mute small">Fastest clean: ${st.best} BPM · ${st.n} sessions</span>` : ""}</div></div></details>`;
+            return `<details class="ru" data-id="${id}"><summary><span class="num">${id}</span><span><b>${esc(byId[id].name)}</b><br><span class="stk">${esc(byId[id].stick)}</span></span>${chip}</summary><div class="rbody"><div class="notation"></div><p class="small" style="margin:0"><b>Count:</b> ${esc(countOf(byId[id]))}</p><p class="small" style="margin:0">${esc(TIP_ID[id] || TIP[f])}</p><div class="go"><button class="hear">Hear it at ${un ? st.bpm : byId[id].start} BPM</button>${un && st.best ? `<span class="mute small">Fastest clean: ${st.best} BPM · ${st.n} sessions</span>` : ""}</div></div></details>`;
           })
           .join("")}</div>`,
     )

@@ -3,9 +3,14 @@
  * No DOM or storage here, so it can be unit tested in Node.
  */
 
-import { byId, handPart, barBeats, WARM } from "./rudiments.js";
-import { unlockedIds, practiceMinutes } from "./progress.js";
-import { clampB, daysBetween } from "./util.js";
+import { byId, handPart, barBeats, countOf, WARM } from "./rudiments.js";
+import { unlockedIds, practiceMinutes, focusId, need } from "./progress.js";
+import { clampB } from "./util.js";
+
+/** Below this many minutes the plan has fewer steps instead of very short ones. */
+const SHORT_MINUTES = 18;
+/** Older rudiments per session. Long sessions add rudiments rather than stretching every step. */
+const reviewCount = (minutes) => (minutes >= 45 ? 4 : minutes >= 25 ? 2 : 1);
 
 /** What to play in the one-hand bars, including the grace notes that hand plays for the other one. */
 function oneHandCue(pat, hand) {
@@ -49,22 +54,15 @@ function handsSeparatelyHow(pat, plan) {
  */
 export function makePlan(ST, date) {
   const minutes = practiceMinutes(ST);
-  // Shorter sessions keep the focus rudiment and drop review blocks first.
-  const ids = unlockedIds(ST),
-    focus = ids[ids.length - 1];
-  const reviews = Math.min(ids.length - 1, minutes >= 25 ? 2 : minutes >= 18 ? 1 : 0);
-  const need = (id) => {
-    const r = ST.r[id];
-    const gap = r.lastDate ? daysBetween(r.lastDate, date) : 30;
-    return gap + (3 - (r.last || 2)) * 2;
-  };
-  const rev = ids
-    .slice(0, -1)
-    .map((id, i) => ({ id, s: need(id), i }))
+  const short = minutes < SHORT_MINUTES;
+  const f = focusId(ST, date);
+  const rev = unlockedIds(ST)
+    .filter((id) => id !== f)
+    .map((id, i) => ({ id, s: need(ST.r[id], date), i }))
     .sort((a, b) => b.s - a.s || a.i - b.i)
-    .slice(0, 2)
+    .slice(0, reviewCount(minutes))
     .map((x) => x.id);
-  const B = (id) => ST.r[id]?.bpm, // undefined when there is no review rudiment
+  const B = (id) => ST.r[id].bpm,
     P = (id) => byId[id];
   const ssr = ST.r[1] ? ST.r[1].bpm : 60,
     dsr = ST.r[6] ? ST.r[6].bpm : 60;
@@ -73,6 +71,7 @@ export function makePlan(ST, date) {
   const handName = (h) => (h === "L" ? "left" : "right");
   const first = weak === "R" ? "L" : "R";
   const second = first === "R" ? "L" : "R";
+  const odd = ST.sessions % 2 === 1;
   const blocks = [];
   blocks.push({
     kind: "warm",
@@ -121,9 +120,11 @@ export function makePlan(ST, date) {
   });
   const ladder = (b, steps) => steps.map((s) => clampB(b + s));
   const Pm = (id) => byId[id].mir;
-  const f = focus,
-    fb = B(f),
-    fl = ladder(fb, [-8, -4, 0, 4]);
+  const fb = B(f),
+    isNew = ST.r[f].n === 0 && ST.unlocked > 3,
+    // First days and bad days stop at the working tempo: mostly correct reps are what stick.
+    careful = ST.r[f].n === 0 || ST.r[f].last === 1,
+    fl = ladder(fb, careful ? [-12, -8, -4, 0] : [-8, -4, 0, 4]).slice(short ? 1 : 0);
   // Cues last whole bars of the focus rudiment.
   const bar = barBeats(P(f));
   const HANDS = {
@@ -151,7 +152,7 @@ export function makePlan(ST, date) {
         sub:
           P(f).fam === "Flam"
             ? "Now they're real flams: listen for one thick note, not two separate hits or a flat pop."
-            : "Put it together and say the sticking out loud.",
+            : `Put it together and count out loud: ${countOf(P(f))}`,
       },
     ],
   };
@@ -191,13 +192,31 @@ export function makePlan(ST, date) {
       },
     ],
   };
-  const isNew = ST.r[f].n === 0 && ST.unlocked > 3;
+  const dynamics = {
+    name: "Dynamics",
+    secs: 90,
+    bpm: clampB(fb - 4),
+    pat: P(f),
+    segs: DYN,
+    how:
+      "Follow the volume guide: 4 bars soft, 4 bars getting louder, 4 bars loud, 4 bars getting softer, then again. Change volume with stick height, not by squeezing" +
+      (P(f).hasAcc ? ", and keep accents louder than taps at every level" : "") +
+      ". With pattern playback on, it follows the volume too.",
+  };
+  const leftLead = {
+    name: "Lead with your left hand",
+    secs: 90,
+    bpm: clampB(fb - 4),
+    pat: Pm(f),
+    how:
+      "Same rudiment, mirrored: every R is now L and every L is now R, and the music shows it." +
+      (weak === "L" ? " Your weaker hand gets the lead." : ""),
+  };
   blocks.push({
     kind: "rud",
     role: isNew ? "New rudiment" : "Focus rudiment",
     id: f,
     bpm: fb,
-    top: fl[3],
     phases: [
       {
         name: "Slow and exact",
@@ -222,119 +241,108 @@ export function makePlan(ST, date) {
         steps: fl,
         step: i,
         how:
-          i < 3
+          i < fl.length - 1
             ? "Same time at each tempo. Stay relaxed as it speeds up, and keep the sound even."
-            : "Top of the ladder, a little past your working tempo. Keep it controlled. If it falls apart, ease off rather than tensing up.",
+            : careful
+              ? "This is your working tempo, and the top of the ladder today. Keep every note clean; there's no need to go faster yet."
+              : "Top of the ladder, a little past your working tempo. Keep it controlled. If it falls apart, ease off rather than tensing up.",
       })),
-      {
-        name: "Dynamics",
-        secs: 90,
-        bpm: clampB(fb - 4),
-        pat: P(f),
-        segs: DYN,
-        how:
-          "Follow the volume guide: 4 bars soft, 4 bars getting louder, 4 bars loud, 4 bars getting softer, then again. Change volume with stick height, not by squeezing" +
-          (P(f).hasAcc ? ", and keep accents louder than taps at every level" : "") +
-          ". With pattern playback on, it follows the volume too.",
-      },
-      {
-        name: "Lead with your left hand",
-        secs: 90,
-        bpm: clampB(fb - 4),
-        pat: Pm(f),
-        how:
-          "Same rudiment, mirrored: every R is now L and every L is now R, and the music shows it." +
-          (weak === "L" ? " Your weaker hand gets the lead." : ""),
-      },
+      ...(short ? [odd ? leftLead : dynamics] : [dynamics, leftLead]),
     ],
   });
-  const r1 = rev[0],
-    b1 = B(r1),
-    l1 = ladder(b1, [-4, 0, 4]);
-  if (reviews >= 1)
+  /** Steady time: a tempo ladder, then holding the beat without the click. */
+  const timeReview = (id) => {
+    const steps = ladder(B(id), ST.r[id].last === 1 ? [-8, -4, 0] : [-4, 0, 4]);
+    const beats = barBeats(P(id));
+    return [
+      ...steps.map((b, i) => ({
+        name: "Tempo ladder",
+        secs: 60,
+        bpm: b,
+        pat: P(id),
+        steps,
+        step: i,
+        how: "Same time at each tempo. Listen for evenness between your hands.",
+      })),
+      {
+        name: "Gap click",
+        secs: 120,
+        bpm: B(id),
+        pat: P(id),
+        gap: true,
+        how: `The click (and pattern playback, if on) plays ${beats} beats, then goes silent for ${beats}. Keep playing through the gap. If you're still lined up when it comes back, your inner time is solid.`,
+      },
+      {
+        name: "Left lead, flat and even",
+        secs: 60,
+        bpm: clampB(B(id) - 4),
+        pat: Pm(id),
+        how:
+          (P(id).hasAcc ? "Ignore the accents. " : "") +
+          "Lead with your left hand (the music is mirrored). Every note at the same low height, about 2 inches, perfectly even. Listen for the left matching the right.",
+      },
+    ];
+  };
+  /** Control: gliding tempo, accents against taps, and switching with the focus rudiment. */
+  const controlReview = (id) => [
+    {
+      name: "Open – closed – open",
+      secs: 180,
+      bpm: clampB(B(id) - 12),
+      sweep: [clampB(B(id) - 12), clampB(B(id) + 4)],
+      pat: P(id),
+      how: "The tempo glides slowly up to fast (closed) and back down to slow (open). Stay with the click the whole way.",
+    },
+    {
+      name: "Big accents, small taps",
+      secs: 120,
+      bpm: clampB(B(id) - 4),
+      pat: P(id).hasAcc ? P(id) : P(id).accv,
+      how:
+        (P(id).hasAcc
+          ? ""
+          : "This rudiment has no accents of its own, so this step adds them on " +
+            P(id).accv.desc +
+            " (the > marks in the music). ") +
+        "Make the difference between accents and taps really obvious: accents from 12 inches, taps from 2.",
+    },
+    {
+      name: "Mix it up",
+      secs: 60,
+      bpm: clampB(Math.min(B(id), fb) - 4),
+      pat: P(id),
+      segs: {
+        repeat: true,
+        list: [
+          { n: 4 * barBeats(P(id)), lab: P(id).name, sub: "Switch every 4 bars", pat: P(id) },
+          { n: 4 * bar, lab: P(f).name, sub: "Switch every 4 bars", pat: P(f) },
+        ],
+      },
+      how: "Swap between two rudiments every 4 bars without stopping; the music changes when it's time. Mixing rudiments feels harder in the moment, but it helps them stick from day to day.",
+    },
+  ];
+  /** Short sessions: straight to the working tempo, then hold it without the click. */
+  const quickReview = (id) => {
+    const gap = timeReview(id).find((p) => p.gap);
+    const steady = {
+      name: "Working tempo",
+      secs: 60,
+      bpm: B(id),
+      pat: P(id),
+      how: "One steady tempo. Listen for evenness between your hands.",
+    };
+    return [steady, { ...gap, secs: 60 }];
+  };
+  // The two kinds swap places every session, so no rudiment is stuck with the same work.
+  rev.forEach((id, i) =>
     blocks.push({
       kind: "rud",
       role: "Review",
-      id: r1,
-      bpm: b1,
-      top: l1[2],
-      phases: [
-        ...l1.map((b, i) => ({
-          name: "Tempo ladder",
-          secs: 60,
-          bpm: b,
-          pat: P(r1),
-          steps: l1,
-          step: i,
-          how: "Same time at each tempo. Listen for evenness between your hands.",
-        })),
-        {
-          name: "Gap click",
-          secs: 120,
-          bpm: b1,
-          pat: P(r1),
-          gap: true,
-          how: `The click (and pattern playback, if on) plays ${barBeats(P(r1))} beats, then goes silent for ${barBeats(P(r1))}. Keep playing through the gap. If you're still lined up when it comes back, your inner time is solid.`,
-        },
-        {
-          name: "Left lead, flat and even",
-          secs: 60,
-          bpm: clampB(b1 - 4),
-          pat: Pm(r1),
-          how:
-            (P(r1).hasAcc ? "Ignore the accents. " : "") +
-            "Lead with your left hand (the music is mirrored). Every note at the same low height, about 2 inches, perfectly even. Listen for the left matching the right.",
-        },
-      ],
-    });
-  const r2 = rev[1],
-    b2 = B(r2),
-    mixB = clampB(Math.min(b2, fb) - 4);
-  if (reviews >= 2)
-    blocks.push({
-      kind: "rud",
-      role: "Review",
-      id: r2,
-      bpm: b2,
-      top: clampB(b2 + 4),
-      phases: [
-        {
-          name: "Open – closed – open",
-          secs: 180,
-          bpm: clampB(b2 - 12),
-          sweep: [clampB(b2 - 12), clampB(b2 + 4)],
-          pat: P(r2),
-          how: "The tempo glides slowly up to fast (closed) and back down to slow (open). Stay with the click the whole way.",
-        },
-        {
-          name: "Big accents, small taps",
-          secs: 120,
-          bpm: clampB(b2 - 4),
-          pat: P(r2).hasAcc ? P(r2) : P(r2).accv,
-          how:
-            (P(r2).hasAcc
-              ? ""
-              : "This rudiment has no accents of its own, so this step adds them on " +
-                P(r2).accv.desc +
-                " (the > marks in the music). ") +
-            "Make the difference between accents and taps really obvious: accents from 12 inches, taps from 2.",
-        },
-        {
-          name: "Mix it up",
-          secs: 60,
-          bpm: mixB,
-          pat: P(r2),
-          segs: {
-            repeat: true,
-            list: [
-              { n: 4 * barBeats(P(r2)), lab: P(r2).name, sub: "Switch every 4 bars", pat: P(r2) },
-              { n: 4 * bar, lab: P(f).name, sub: "Switch every 4 bars", pat: P(f) },
-            ],
-          },
-          how: "Swap between two rudiments every 4 bars without stopping; the music changes when it's time. Mixing rudiments feels harder in the moment, but it helps them stick from day to day.",
-        },
-      ],
-    });
+      id,
+      bpm: B(id),
+      phases: short ? quickReview(id) : (i % 2 === 1) === odd ? timeReview(id) : controlReview(id),
+    }),
+  );
   blocks.push({
     kind: "cool",
     title: "Cool-down",
@@ -367,6 +375,11 @@ export function makePlan(ST, date) {
       },
     ],
   });
+  if (short) {
+    const extras = ["Single strokes", "Accent and tap", "Soft quarter notes", "Stretch"];
+    for (const b of blocks)
+      if (b.kind !== "rud") b.phases = b.phases.filter((p) => !extras.includes(p.name));
+  }
   fitToTime(blocks, minutes);
   blocks.forEach((b) => {
     b.secs = b.phases.reduce((a, p) => a + p.secs, 0);
@@ -374,6 +387,10 @@ export function makePlan(ST, date) {
   });
   return blocks;
 }
+
+/** Identifies a plan's blocks and steps: a session can only be resumed into the same ones. */
+export const planKey = (plan) =>
+  plan.map((b) => `${b.id || b.kind}:${b.phases.map((p) => p.name).join("+")}`).join("|");
 
 /**
  * Scales every step so the plan fills the chosen practice time, in 15-second units.

@@ -4,6 +4,8 @@ import {
   freshState,
   completeState,
   nextBpm,
+  need,
+  focusId,
   practiceMinutes,
   recordSession,
   streak,
@@ -25,6 +27,35 @@ test("tempo steps: clean +4, okay +0 then +2, sloppy -4 with a floor of 40", () 
   assert.equal(nextBpm(60, 2, 2), 62);
   assert.equal(nextBpm(60, 1, 3), 56);
   assert.equal(nextBpm(42, 1, 1), 40);
+});
+
+test("a tempo moved with the - and + buttons counts as the tempo that was played", () => {
+  assert.equal(nextBpm(60, 3, 0, -8), 56); // clean, but at 52
+  assert.equal(nextBpm(60, 2, 3, -8), 52);
+  assert.equal(nextBpm(60, 1, 3, -8), 48);
+  assert.equal(nextBpm(60, 3, 0, 8), 68);
+  assert.equal(nextBpm(60, 3, 0, 2), 64);
+  assert.equal(nextBpm(60, 2, 3, 8), 60); // faster only counts when it's clean
+  assert.equal(nextBpm(60, 1, 3, 8), 60);
+  assert.equal(nextBpm(60, 1, 3, 2), 58);
+  assert.equal(nextBpm(44, 1, 1, -8), 36); // the floor never raises a tempo
+});
+
+test("new and shaky rudiments are due for review sooner than solid ones", () => {
+  const r = (n, last, lastDate = "2026-03-01") => need({ n, last, lastDate }, "2026-03-05");
+  assert.ok(r(2, 3) > r(8, 3), "new before well practiced");
+  assert.ok(r(8, 1) > r(8, 2) && r(8, 2) > r(8, 3), "weaker ratings first");
+  assert.ok(r(8, 3, "2026-02-01") > r(2, 3), "but nothing is left for good");
+});
+
+test("the focus moves around once all 40 are learned", () => {
+  const state = completeState({ ...freshState(), unlocked: 40 });
+  const newest = ORDER[39];
+  assert.equal(focusId(state, "2026-03-05"), newest);
+  for (const id of ORDER)
+    Object.assign(state.r[id], { n: 5, clean: 2, last: 3, lastDate: "2026-03-04" });
+  state.r[7].last = 1;
+  assert.equal(focusId(state, "2026-03-05"), 7);
 });
 
 test("the next rudiment unlocks after 2 clean ratings on the focus", () => {

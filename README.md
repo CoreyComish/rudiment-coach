@@ -16,14 +16,18 @@ can be added to the iPhone Home Screen.
 
 ## Features
 
-- **Daily plan (10 to 60 min, default 30):** warm-up, a focus rudiment, two review rudiments and
-  a cool-down. Shorter sessions drop review blocks first, and every step scales to fit.
+- **Daily plan (10 to 60 min, default 30):** warm-up, a focus rudiment, one to four review
+  rudiments depending on the time, and a cool-down. Under 18 minutes there are fewer steps.
+  New and shaky rudiments come back for review soon, solid ones less often.
   Steps include hands separately, tempo ladders, dynamics, leading with the other hand, a gap
   click, an open–closed–open tempo sweep, accent work and interleaving.
 - **Adaptive tempos:** rate each block 1–3 (sloppy, okay, clean). Clean raises the tempo 4 BPM,
   okay keeps it (or adds 2 after two okays in a row), sloppy drops it 4. A new rudiment unlocks
   after two clean ratings on the focus, or five sessions ending on okay or better. The − and +
-  buttons change the tempo for the current block only.
+  buttons change the tempo for the current block, and the next tempo follows what you really
+  played. On a rudiment's first day, or after a sloppy one, the ladder stops at the working tempo.
+- **Learning aids:** hear any step before you play it, see how to count each rudiment, and get
+  your last rating and note back with the plan.
 - **Metronome:** count-in, accents that follow the pattern's bars (4 beats, or 3), finishes the
   bar at the end of a step, click on quarters, 8ths or 16ths, optional pattern playback, and it
   keeps sounding with the iPhone's silent switch on.

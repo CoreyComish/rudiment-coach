@@ -232,6 +232,32 @@ function handPart(o, hand) {
     graces > 0 && o.ev.every((e, i) => e.g && e.h !== o.ev[(i + 1) % o.ev.length].h);
   return { graces, alternates };
 }
+/** Syllables by position in the beat, in twelfths: 16ths, triplets and sextuplets. */
+const SIXTEENTHS = { 3: "e", 6: "&", 9: "a" };
+const TRIPLETS = { 4: "trip", 8: "let" };
+const SEXTUPLETS = { 2: "trip", 4: "let", 6: "&", 8: "trip", 10: "let" };
+/**
+ * How to count a pattern out loud, up to four beats: "1 e & a 2 e & a". Notes between the
+ * syllables (the second stroke of a fast double) are played but not counted.
+ */
+function countOf(pat) {
+  const beats = [];
+  for (const e of pat.ev) {
+    const beat = Math.floor(e.b + 1e-6);
+    if (beat < 4) (beats[beat] ||= []).push(Math.round((e.b - beat) * 1200) / 100);
+  }
+  return beats
+    .map((notes, i) => {
+      const names = notes.some((n) => n === 2 || n === 10)
+        ? SEXTUPLETS
+        : notes.some((n) => n === 4 || n === 8)
+          ? TRIPLETS
+          : SIXTEENTHS;
+      return notes.map((n) => (n === 0 ? i + 1 : names[n])).filter(Boolean);
+    })
+    .flat()
+    .join(" ");
+}
 const WARM = {
   eight: {
     name: "Eight on a hand",
@@ -250,4 +276,18 @@ const barBeats = (pat) => (pat && pat.beats % 3 === 0 ? 3 : 4);
 /** Beats until both the bar and the pattern start over. */
 const cycleBeats = (pat) => Math.max(barBeats(pat), pat ? pat.beats : 0);
 
-export { RUD, FAM, TIP, TIP_ID, ORDER, byId, parse, swapRL, handPart, barBeats, cycleBeats, WARM };
+export {
+  RUD,
+  FAM,
+  TIP,
+  TIP_ID,
+  ORDER,
+  byId,
+  parse,
+  swapRL,
+  handPart,
+  barBeats,
+  cycleBeats,
+  countOf,
+  WARM,
+};
